@@ -123,7 +123,8 @@ bool EqmodEngine::prove_eqmod_membership(const std::vector<SourceGenerator> &sou
                                 const std::vector<poly> &extra_generators,
                                 poly target,
                                 const std::string &label,
-                                unsigned family)
+                                unsigned family,
+                                ring basis_ring)
     {
         if (target == nullptr)
         {
@@ -144,7 +145,10 @@ bool EqmodEngine::prove_eqmod_membership(const std::vector<SourceGenerator> &sou
             return false;
         }
 
-        if (label.find("final-validation") == std::string::npos &&
+        // A basis in another ring is computed here: neither the worker
+        // processes nor a reused base basis know that ring.
+        if (basis_ring == nullptr &&
+            label.find("final-validation") == std::string::npos &&
             (refutation_processes() != 0 || reuse_base_basis()))
         {
             std::vector<poly> base;
@@ -172,6 +176,7 @@ bool EqmodEngine::prove_eqmod_membership(const std::vector<SourceGenerator> &sou
         options.preprocess = preprocess_membership();
         options.verify_preprocess = verify_membership_preprocess();
         options.ideal_rewrite = enable_ideal_rewrite();
+        options.basis_ring = basis_ring;
         util::singular::MembershipBatchResult result =
             util::singular::prove_membership(
                 generators, {target}, engine_ring(), options, label, &engine_log());
@@ -216,8 +221,8 @@ void EqmodEngine::check_cross_family_eqmod_refutations(bool force)
         std::vector<SourceGenerator> sources;
         collect_true_context_source_generators(sources);
 
-        const bool source_batch_due =
-            force || sources.size() <= 8;
+        const bool small_source_context = sources.size() <= 8;
+        const bool source_batch_due = force || small_source_context;
 
         std::ostringstream false_signature_builder;
         for (const Target &target : targets)
@@ -233,9 +238,18 @@ void EqmodEngine::check_cross_family_eqmod_refutations(bool force)
         if (enable_all_true() && source_batch_due && !sources.empty() &&
             m_eqmod_unit_nonmember_cache.count(source_signature) == 0)
         {
+            // Whether 1 lies in the ideal does not depend on the monomial
+            // order.  The engine ring is lp with the quotient variables
+            // first, so its basis eliminates them; for A - B - 2^k*u without a
+            // modulus generator that takes one basis element per power of
+            // two, and a 2^64 modulus does not finish.  A small context is
+            // therefore decided in the dp ring.  A larger one, which only a
+            // forced check reaches, stays in the engine ring, since dp is not
+            // generally the cheaper order for a full context.
             poly one = poly_from_si(1, engine_ring());
             const bool inconsistent = prove_eqmod_membership(
-                sources, {}, one, "eqmod-all-true", 0);
+                sources, {}, one, "eqmod-all-true", 0,
+                small_source_context ? degree_order_ring() : nullptr);
             delete_poly_if_nonnull(one, engine_ring());
             if (inconsistent)
             {
@@ -256,8 +270,9 @@ void EqmodEngine::check_cross_family_eqmod_refutations(bool force)
         // Pure all-false checks are most useful as a tuple-grouped batch.  A
         // fixed callback arrives once per atom, so querying while sibling
         // atoms are still undefined would permanently split the batch via the
-        // non-member cache.  Mixed checks remain immediate because their TRUE
-        // source context can already prove a useful conflict.
+        // non-member cache.  Mixed checks do not wait for sibling eqmod atoms
+        // because their TRUE source context can already prove a useful
+        // conflict.  Both kinds wait for the eqP atoms (below).
         if (!force && !any_true && any_false && any_undefined &&
             targets.size() > 1)
         {
@@ -270,6 +285,19 @@ void EqmodEngine::check_cross_family_eqmod_refutations(bool force)
         {
             if (!source_batch_due && (any_true || any_false))
                 ++m_deferred_eqmod_refutation_checks;
+            delete_source_generators(sources);
+            return;
+        }
+        // A mixed or all-false check waits until every eqP atom is assigned.
+        // Before that the TRUE context can lack the very equality that keeps
+        // the ideal tractable, such as the branch-selecting eqP of a
+        // disjunctive hint, and the Groebner basis of the partial context may
+        // never finish.  The false-target signature is not updated here, so
+        // the check runs once the last eqP is fixed, and final() forces it in
+        // any case.
+        if (!force && !all_eqp_fixed())
+        {
+            ++m_deferred_eqmod_refutation_checks;
             delete_source_generators(sources);
             return;
         }

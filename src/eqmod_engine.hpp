@@ -297,12 +297,18 @@ protected:
     ProofPremises premises_from_source_generators(
         const std::vector<SourceGenerator> &sources,
         const std::vector<std::size_t> *used_indices = nullptr) const;
+    // With basis_ring set, the basis is computed there, in this process (see
+    // MembershipOptions::basis_ring); null keeps the engine ring.
     bool prove_eqmod_membership(
         const std::vector<SourceGenerator> &sources,
         const std::vector<poly> &extra_generators,
         poly target,
         const std::string &label,
-        unsigned family);
+        unsigned family,
+        ring basis_ring = nullptr);
+    // A ring with the variables and coefficients of engine_ring() in the dp
+    // order, built on first use and deleted by release().
+    ring degree_order_ring();
     void check_cross_family_eqmod_refutations(bool force = false);
     void propagate_eqmod_true_lemmas_from_context(bool force = false);
     bool final_fixed_value_check_all_eqmods();
@@ -406,7 +412,10 @@ public:
     virtual ~EqmodEngine();
 
 private:
+    void release_degree_order_ring();
+
     ring m_owned_ring = nullptr;
+    ring m_degree_order_ring = nullptr;
 };
 
 poly make_var_poly(util::singular::lowering::RingEnv &environment,

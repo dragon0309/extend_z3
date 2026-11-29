@@ -3724,17 +3724,14 @@ int main(int argc, char **argv)
                     (Z3_ast)tag);
             }
 
-            // Native coefficient bindings are guarded so the first check runs
-            // without them; see the two-phase check below.
+            // Native coefficient bindings are checked in two phases.  The
+            // bindings are asserted under this guard by the check below, and
+            // only when its first phase needs them.
             expr native_binding_guard = c.bool_val(true);
             if (!native_bindings.empty())
-            {
                 native_binding_guard = expr(
                     c, Z3_mk_fresh_const((Z3_context)c, "native_binding_guard",
                                          (Z3_sort)c.bool_sort()));
-                for (const expr &binding : native_bindings)
-                    s.add(implies(native_binding_guard, binding));
-            }
 
             std::vector<expr> partition_prepass_triggers;
             if (g_cli.eq_gb_partition_prepass_propagation &&
@@ -3990,7 +3987,11 @@ int main(int argc, char **argv)
             cli::report::begin_timed_row(terminal_out, "Solving with Z3:");
             auto solve_t0 = clk::now();
             // The bindings only strengthen the query: unsat without them is
-            // final, and sat/unknown is re-checked with them enabled.
+            // final, and sat/unknown is re-checked with them enabled.  Z3
+            // gets them only for that second check.  A binding that is
+            // asserted but switched off by the guard is still built into
+            // Z3's arithmetic, which slows the first check and makes its
+            // outcome depend on the order of the bindings.
             check_result r;
             if (native_bindings.empty())
                 r = s.check();
@@ -4010,6 +4011,8 @@ int main(int argc, char **argv)
                              " check without bindings: " + result_name(r));
                 if (r != unsat)
                 {
+                    for (const expr &binding : native_bindings)
+                        s.add(implies(native_binding_guard, binding));
                     expr_vector with(c);
                     with.push_back(native_binding_guard);
                     r = s.check(with);

@@ -27,6 +27,12 @@ struct MembershipOptions
     // membership bits. Verification may still materialize temporary strings
     // for diagnostics, but they are not retained in the result.
     bool return_normal_forms = true;
+    // When set, the Groebner bases and normal forms are computed in this ring
+    // instead of R. It must have the variables and the coefficient domain of
+    // R; only the monomial order may differ, and membership does not depend
+    // on it. Preprocessing and ideal rewriting still run in R. Requests sent
+    // to worker processes do not carry this field.
+    ring basis_ring = nullptr;
 };
 
 struct MembershipBatchResult
@@ -63,12 +69,14 @@ ideal timed_groebner(ideal input,
                      GroebnerTiming &timing,
                      util::Logger *log = nullptr);
 
+// basis_ring is MembershipOptions::basis_ring; null keeps the bases in R.
 void verify_ideal_equality(const std::vector<poly> &raw_generators,
                            const std::vector<poly> &optimized_generators,
                            ring R,
                            const std::string &label,
                            GroebnerTiming &timing,
-                           util::Logger *log = nullptr);
+                           util::Logger *log = nullptr,
+                           ring basis_ring = nullptr);
 
 } // namespace membership_detail
 

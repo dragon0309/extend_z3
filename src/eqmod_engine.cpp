@@ -190,6 +190,8 @@ EqmodEngine::EqmodEngine(
 
 void EqmodEngine::bind_ring(ring current_ring)
 {
+    if (current_ring != m_owned_ring)
+        release_degree_order_ring();
     m_owned_ring = current_ring;
 }
 
@@ -198,8 +200,40 @@ EqmodEngine::~EqmodEngine()
     release();
 }
 
+ring EqmodEngine::degree_order_ring()
+{
+    ring source = engine_ring();
+    if (source == nullptr)
+        return nullptr;
+    if (m_degree_order_ring == nullptr)
+    {
+        // rDefault copies the variable names and takes over one reference to
+        // the coefficient domain, which rDelete gives back.
+        m_degree_order_ring = rDefault(
+            nCopyCoeff(source->cf), source->N, source->names, ringorder_dp);
+        if (m_degree_order_ring == nullptr)
+            throw std::runtime_error("Singular rDefault failed for the dp ring");
+        rComplete(m_degree_order_ring);
+        rChangeCurrRing(source);
+    }
+    return m_degree_order_ring;
+}
+
+void EqmodEngine::release_degree_order_ring()
+{
+    if (m_degree_order_ring == nullptr)
+        return;
+    // rDelete leaves currRing dangling; later Singular calls then read the
+    // freed ring's memory.
+    if (currRing == m_degree_order_ring)
+        rChangeCurrRing(nullptr);
+    rDelete(m_degree_order_ring);
+    m_degree_order_ring = nullptr;
+}
+
 void EqmodEngine::release()
 {
+    release_degree_order_ring();
     if (!m_owned_ring)
         return;
     rChangeCurrRing(m_owned_ring);

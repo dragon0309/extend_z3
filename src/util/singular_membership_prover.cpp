@@ -5,6 +5,8 @@
 #include <stdexcept>
 #include <utility>
 
+#include <polys/prCopy.h>
+
 #include "util/fmt_duration.hpp"
 #include "util/gb_preprocess.hpp"
 #include "util/ideal_rewrite.hpp"
@@ -103,6 +105,49 @@ std::vector<bool> raw_membership(std::vector<poly> owned_generators,
     return membership;
 }
 
+// raw_membership with the basis computed in basis_ring when one is given.
+// basis_ring has the variables and the coefficient domain of R, so every
+// polynomial translates term by term; membership does not depend on the
+// monomial order, so only the cost of the basis changes.
+std::vector<bool> ordered_membership(ring basis_ring,
+                                     std::vector<poly> owned_generators,
+                                     const std::vector<poly> &targets,
+                                     ring R,
+                                     const std::string &label,
+                                     std::vector<std::string> *normal_forms,
+                                     GroebnerTiming &timing,
+                                     util::Logger *log)
+{
+    if (basis_ring == nullptr || basis_ring == R)
+        return raw_membership(std::move(owned_generators), targets, R, label,
+                              normal_forms, timing, log);
+
+    std::vector<bool> membership;
+    {
+        std::vector<poly> moved_generators;
+        std::vector<poly> moved_targets;
+        PolyVectorOwner moved_generator_owner(moved_generators, basis_ring);
+        PolyVectorOwner moved_target_owner(moved_targets, basis_ring);
+        {
+            PolyVectorOwner generator_owner(owned_generators, R);
+            moved_generators.reserve(owned_generators.size());
+            for (poly generator : owned_generators)
+                moved_generators.push_back(
+                    generator ? prCopyR(generator, R, basis_ring) : nullptr);
+        }
+        moved_targets.reserve(targets.size());
+        for (poly target : targets)
+            moved_targets.push_back(
+                target ? prCopyR(target, R, basis_ring) : nullptr);
+        membership = raw_membership(
+            std::move(moved_generators), moved_targets, basis_ring, label,
+            normal_forms, timing, log);
+    }
+    // The owners above leave basis_ring current; callers work in R.
+    rChangeCurrRing(R);
+    return membership;
+}
+
 } // namespace
 
 namespace membership_detail
@@ -150,15 +195,16 @@ void verify_ideal_equality(const std::vector<poly> &raw_generators,
                            ring R,
                            const std::string &label,
                            GroebnerTiming &timing,
-                           util::Logger *log)
+                           util::Logger *log,
+                           ring basis_ring)
 {
     std::vector<poly> optimized_owned;
     optimized_owned.reserve(optimized_generators.size());
     for (poly generator : optimized_generators)
         optimized_owned.push_back(copy_poly_or_null(generator, R));
     std::vector<std::string> raw_normal_forms;
-    const std::vector<bool> raw_in_optimized = raw_membership(
-        std::move(optimized_owned), raw_generators, R,
+    const std::vector<bool> raw_in_optimized = ordered_membership(
+        basis_ring, std::move(optimized_owned), raw_generators, R,
         label + "-verify-ideal-optimized", &raw_normal_forms, timing, log);
 
     std::vector<poly> raw_owned;
@@ -166,8 +212,8 @@ void verify_ideal_equality(const std::vector<poly> &raw_generators,
     for (poly generator : raw_generators)
         raw_owned.push_back(copy_poly_or_null(generator, R));
     std::vector<std::string> optimized_normal_forms;
-    const std::vector<bool> optimized_in_raw = raw_membership(
-        std::move(raw_owned), optimized_generators, R,
+    const std::vector<bool> optimized_in_raw = ordered_membership(
+        basis_ring, std::move(raw_owned), optimized_generators, R,
         label + "-verify-ideal-raw", &optimized_normal_forms, timing, log);
 
     const bool raw_contained = std::all_of(
@@ -262,7 +308,7 @@ MembershipBatchResult prove_membership(
             if (options.preprocess)
                 membership_detail::verify_ideal_equality(
                     preprocess_input_generators, owned_generators, R, label,
-                    result.groebner, log);
+                    result.groebner, log, options.basis_ring);
         }
 
         // Content/modulus normalization can expose monic live-equality
@@ -283,15 +329,15 @@ MembershipBatchResult prove_membership(
                 : (options.verify_preprocess
                        ? &verification_normal_forms
                        : nullptr);
-        result.membership = raw_membership(
-            std::move(owned_generators), owned_targets, R, label,
-            optimized_normal_forms, result.groebner, log);
+        result.membership = ordered_membership(
+            options.basis_ring, std::move(owned_generators), owned_targets, R,
+            label, optimized_normal_forms, result.groebner, log);
 
         if (options.verify_preprocess)
         {
             std::vector<std::string> raw_normal_forms;
-            const std::vector<bool> raw_membership_result = raw_membership(
-                std::move(raw_generators), raw_targets, R,
+            const std::vector<bool> raw_membership_result = ordered_membership(
+                options.basis_ring, std::move(raw_generators), raw_targets, R,
                 label + "-verify-raw", &raw_normal_forms, result.groebner, log);
             if (raw_membership_result != result.membership)
             {

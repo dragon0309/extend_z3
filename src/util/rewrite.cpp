@@ -135,13 +135,29 @@ namespace
         }
     };
 
+    // The context address stays out of the hash.  A cache releases its terms
+    // in bucket order, and the order of release decides which AST ids Z3
+    // reuses next; with the address in the hash that order followed the place
+    // where the context was allocated.
     struct AstCacheKeyHash
     {
         std::size_t operator()(const AstCacheKey &key) const
         {
-            return std::hash<void *>{}((void *)key.ctx) ^ (std::hash<unsigned>{}(key.id) << 1);
+            return std::hash<unsigned>{}(key.id);
         }
     };
+
+    // A hash set of AST addresses iterates in an order that depends on where
+    // the terms were allocated.  AST ids follow the order of creation, so
+    // sorting by id gives the same sequence on every run.
+    std::vector<Z3_ast> sorted_by_ast_id(Z3_context ctx,
+                                         const std::unordered_set<Z3_ast> &terms)
+    {
+        std::vector<Z3_ast> sorted(terms.begin(), terms.end());
+        std::sort(sorted.begin(), sorted.end(), [ctx](Z3_ast a, Z3_ast b)
+                  { return Z3_get_ast_id(ctx, a) < Z3_get_ast_id(ctx, b); });
+        return sorted;
+    }
 
     std::string expr_key(const expr &e)
     {
@@ -3402,13 +3418,18 @@ namespace
             return true;
         }
 
-        // Keeps the source term alive so a recycled AST address cannot hit a
-        // stale entry.
+        // Keeps the source term alive so a recycled AST id cannot hit a stale
+        // entry.
         struct Rebuilt
         {
             expr source;
             expr result;
         };
+
+        // Keyed by AST id, not by address: the destructor releases the held
+        // terms in bucket order, and with addresses as keys that order, and
+        // with it the ids Z3 gives to later terms, followed the heap layout.
+        using RebuiltCache = std::unordered_map<unsigned, Rebuilt>;
 
         // Z3_substitute rebuilds its replacement table and cache on every
         // call; results hold thousands of expressions over the same terms,
@@ -3416,7 +3437,7 @@ namespace
         expr replace(const expr &e,
                      const std::unordered_map<Z3_ast, std::size_t> &index,
                      const expr_vector &targets,
-                     std::unordered_map<Z3_ast, Rebuilt> &cache)
+                     RebuiltCache &cache)
         {
             if (index.empty())
                 return e;
@@ -3425,10 +3446,10 @@ namespace
             {
                 const auto [current, args_ready] = pending.back();
                 pending.pop_back();
-                const Z3_ast key = current;
+                const unsigned key = ast_id(current);
                 if (cache.count(key) != 0)
                     continue;
-                const auto found = index.find(key);
+                const auto found = index.find((Z3_ast)current);
                 if (found != index.end())
                 {
                     cache.emplace(key, Rebuilt{current, targets[found->second]});
@@ -3446,7 +3467,7 @@ namespace
                         pending.emplace_back(body, false);
                         continue;
                     }
-                    const expr &rebuilt = cache.at((Z3_ast)body).result;
+                    const expr &rebuilt = cache.at(ast_id(body)).result;
                     Z3_ast rebuilt_body = rebuilt;
                     cache.emplace(
                         key, Rebuilt{current,
@@ -3473,13 +3494,13 @@ namespace
                 for (unsigned i = 0; i < current.num_args(); ++i)
                 {
                     const expr arg = current.arg(i);
-                    const expr &rebuilt = cache.at((Z3_ast)arg).result;
+                    const expr &rebuilt = cache.at(ast_id(arg)).result;
                     changed = changed || !z3::eq(rebuilt, arg);
                     args.push_back(rebuilt);
                 }
                 cache.emplace(key, Rebuilt{current, changed ? current.decl()(args) : current});
             }
-            return cache.at((Z3_ast)e).result;
+            return cache.at(ast_id(e)).result;
         }
 
         RewriteRule mapped(RewriteRule rule, bool freezing)
@@ -3498,8 +3519,8 @@ namespace
         std::unordered_map<Z3_ast, std::size_t> m_conversion_index;
         std::unordered_map<Z3_ast, std::size_t> m_constant_index;
         std::unordered_set<Z3_ast> m_visited;
-        std::unordered_map<Z3_ast, Rebuilt> m_freeze_cache;
-        std::unordered_map<Z3_ast, Rebuilt> m_thaw_cache;
+        RebuiltCache m_freeze_cache;
+        RebuiltCache m_thaw_cache;
     };
 
     void collect_native_int_terms(const expr &e,
@@ -3523,7 +3544,8 @@ namespace
                 collect_native_int_terms(e.arg(i), terms, visited, skip_atomic_coefficients);
     }
 
-    void preserve_native_coefficient_bindings(const std::vector<expr> &input,
+    void preserve_native_coefficient_bindings(context &ctx,
+                                              const std::vector<expr> &input,
                                               const PolyDecls &d,
                                               const SignedConversionFreeze &freeze,
                                               AssertionRewriteResult &result)
@@ -3560,7 +3582,9 @@ namespace
         std::unordered_map<Z3_ast, std::vector<std::size_t>> definitions;
         for (std::size_t i = 0; i < left.size(); ++i)
             definitions[(Z3_ast)left[i]].push_back(i);
-        std::vector<Z3_ast> pending(needed.begin(), needed.end());
+        // The worklist decides the order in which the bindings are created
+        // and later asserted, so it is filled in AST id order.
+        std::vector<Z3_ast> pending = sorted_by_ast_id(ctx, needed);
         std::unordered_set<Z3_ast> expanded;
         // Z3 hash-conses ASTs, so pointer identity is structural equality.
         std::unordered_set<Z3_ast> present;
@@ -3583,7 +3607,8 @@ namespace
                 std::unordered_set<Z3_ast> dependencies, seen;
                 collect_native_int_terms(left[index], dependencies, seen, false);
                 collect_native_int_terms(right[index], dependencies, seen, false);
-                pending.insert(pending.end(), dependencies.begin(), dependencies.end());
+                const std::vector<Z3_ast> ordered = sorted_by_ast_id(ctx, dependencies);
+                pending.insert(pending.end(), ordered.begin(), ordered.end());
             }
         }
         if (!result.native_coefficient_bindings.empty())
@@ -3673,7 +3698,7 @@ static RewriteResult run_rewriting_pipeline_frozen(
     AssertionRewriteTiming assertion_timing;
     phase_t0 = std::chrono::steady_clock::now();
     AssertionRewriteResult unified = try_dag_rewrite(input_asserts, d, options, &assertion_timing);
-    preserve_native_coefficient_bindings(input_asserts, d, freeze, unified);
+    preserve_native_coefficient_bindings(ctx, input_asserts, d, freeze, unified);
     if (options.rewrite_log)
     {
         *options.rewrite_log << "\n[native coefficient bindings]\n";
