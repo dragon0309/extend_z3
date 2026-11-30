@@ -1,0 +1,33 @@
+(set-info :smt-lib-version 2.0)
+(set-logic ALL)
+; variable declaration
+(declare-const u_0 (_ BitVec 64))
+(declare-const f0_0 (_ BitVec 64))
+(declare-const g0_0 (_ BitVec 64))
+(declare-const r_0 (_ BitVec 64))
+(declare-const pos_1 (_ BitVec 1))
+(declare-const q_0 (_ BitVec 64))
+(declare-const v_0 (_ BitVec 64))
+(declare-const M_1 (_ BitVec 64))
+(declare-const M_0 (_ BitVec 64))
+(declare-const g_0 (_ BitVec 64))
+(declare-const f_0 (_ BitVec 64))
+; range precondition and program 
+(assert true)
+(assert true)
+(assert true)
+; algebraic precondition and program
+(assert true)
+(assert (eqmodP1 (PConst (sbv_to_int f_0)) (PConst 1) (PConst 2)))
+(assert (eqmodP1 (PAdd (PMul (PConst (sbv_to_int u_0)) (PConst (sbv_to_int f0_0))) (PMul (PConst (sbv_to_int v_0)) (PConst (sbv_to_int g0_0)))) (PConst 0) (PConst (sbv_to_int M_0))))
+(assert (eqmodP1 (PAdd (PMul (PConst (sbv_to_int q_0)) (PConst (sbv_to_int f0_0))) (PMul (PConst (sbv_to_int r_0)) (PConst (sbv_to_int g0_0)))) (PConst 0) (PConst (sbv_to_int M_0))))
+(assert (eqmodP1 (PAdd (PMul (PConst (sbv_to_int u_0)) (PConst (sbv_to_int f0_0))) (PMul (PConst (sbv_to_int v_0)) (PConst (sbv_to_int g0_0)))) (PMul (PConst (sbv_to_int f_0)) (PConst (sbv_to_int M_0))) (PPow (PConst 2) 64)))
+(assert (eqmodP1 (PAdd (PMul (PConst (sbv_to_int q_0)) (PConst (sbv_to_int f0_0))) (PMul (PConst (sbv_to_int r_0)) (PConst (sbv_to_int g0_0)))) (PMul (PConst (sbv_to_int g_0)) (PConst (sbv_to_int M_0))) (PPow (PConst 2) 64)))
+(assert (eqP (PConst (sbv_to_int M_1)) (PMul (PConst (sbv_to_int M_0)) (PConst 2))))
+(assert (eqmodP1 (PPow (PConst 2) 61) (PConst 0) (PConst (sbv_to_int M_0))))
+(assert (eqP (PMul (PConst (ubv_to_int pos_1)) (PSub (PConst (ubv_to_int pos_1)) (PConst 1))) (PConst 0)))
+; postcondition
+(assert (not (and (= (bvmul (bvsub pos_1 #b0) (bvsub pos_1 #b1)) #b0) true)))
+; check
+(check-sat)
+(exit)
