@@ -1,0 +1,77 @@
+; smt2-translate --mode eq=native,mod=both,disj=native,neg=both (eq=native,mod=both,disj=native,neg=both)
+; source: work/multimod_cav25/qf_nia/montgomery/sp/expr_x_64bits_value_nia.smt2
+; conjuncts per class (total / with a copy / kept native / kept as copy): eq 9/9/9/0 mod 6/6/6/6 disj 0/0/0/0 neg 1/1/1/1 other 14/0/14/0; selectors 0
+(set-info :smt-lib-version 2.6)
+(set-logic ALL)
+(set-info :status unsat)
+(declare-datatype Poly
+  (par (T)
+    ((PConst (const_c T))
+     (PVar   (var_name String))
+     (PNeg   (neg_p (Poly T)))
+     (PAdd   (add_l (Poly T)) (add_r (Poly T)))
+     (PSub   (sub_l (Poly T)) (sub_r (Poly T)))
+     (PMul   (mul_l (Poly T)) (mul_r (Poly T)))
+     (PPow   (pow_base (Poly T)) (pow_k Int)))))
+(declare-fun eqP ((Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP1 ((Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP2 ((Poly Int) (Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP3 ((Poly Int) (Poly Int) (Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP4 ((Poly Int) (Poly Int) (Poly Int) (Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun nia_r_0 () Int)
+(declare-fun x_into_m_redc_out () Int)
+(declare-fun from_m_redc_m () Int)
+(declare-fun nia_q_0 () Int)
+(declare-fun nia_r_1 () Int)
+(declare-fun nia_r_2 () Int)
+(declare-fun nia_r_3 () Int)
+(declare-fun x () Int)
+(declare-fun x_into_m_redc_m () Int)
+(declare-fun nia_q_3 () Int)
+(declare-fun nia_r_4 () Int)
+(declare-fun nia_r_5 () Int)
+(declare-fun x_into_m_redc_tp () Int)
+(declare-fun from_m_redc_tp () Int)
+(declare-fun from_m_redc_out () Int)
+(declare-fun out () Int)
+; native part
+(assert (>= nia_r_0 0)) ; native 0
+(assert (< nia_r_0 18446744073709551616)) ; native 1
+(assert (let ((a!1 (mod (- (+ x_into_m_redc_out (* from_m_redc_m 16665365161116198281)) nia_r_0) 18446744073709551616))) (= a!1 0))) ; native 2
+(assert (= (- (+ x_into_m_redc_out (* from_m_redc_m 16665365161116198281)) nia_r_0) (* nia_q_0 18446744073709551616))) ; native 3
+(assert (>= nia_r_1 0)) ; native 4
+(assert (< nia_r_1 18446744073709551616)) ; native 5
+(assert (= (mod (- x_into_m_redc_out nia_r_1) 18446744073709551616) 0)) ; native 6
+(assert (>= nia_r_2 0)) ; native 7
+(assert (< nia_r_2 18446744073709551616)) ; native 8
+(assert (= (mod (- (* nia_r_1 5061578420178542407) nia_r_2) 18446744073709551616) 0)) ; native 9
+(assert (>= nia_r_3 0)) ; native 10
+(assert (< nia_r_3 18446744073709551616)) ; native 11
+(assert (let ((a!1 (mod (- (+ (* x 10486058040247411932) (* x_into_m_redc_m 16665365161116198281)) nia_r_3) 18446744073709551616))) (= a!1 0))) ; native 12
+(assert (= (- (+ (* x 10486058040247411932) (* x_into_m_redc_m 16665365161116198281)) nia_r_3) (* nia_q_3 18446744073709551616))) ; native 13
+(assert (>= nia_r_4 0)) ; native 14
+(assert (< nia_r_4 18446744073709551616)) ; native 15
+(assert (= (mod (- (* x 10486058040247411932) nia_r_4) 18446744073709551616) 0)) ; native 16
+(assert (>= nia_r_5 0)) ; native 17
+(assert (< nia_r_5 18446744073709551616)) ; native 18
+(assert (= (mod (- (* nia_r_4 5061578420178542407) nia_r_5) 18446744073709551616) 0)) ; native 19
+(assert (>= x 0)) ; native 20
+(assert (< x 16665365161116198281)) ; native 21
+(assert (= x_into_m_redc_m nia_r_5)) ; native 22
+(assert (= x_into_m_redc_tp nia_q_3)) ; native 23
+(assert (= x_into_m_redc_out (ite (>= x_into_m_redc_tp 16665365161116198281) (- x_into_m_redc_tp 16665365161116198281) x_into_m_redc_tp))) ; native 24
+(assert (= from_m_redc_m nia_r_2)) ; native 25
+(assert (= from_m_redc_tp nia_q_0)) ; native 26
+(assert (= from_m_redc_out (ite (>= from_m_redc_tp 16665365161116198281) (- from_m_redc_tp 16665365161116198281) from_m_redc_tp))) ; native 27
+(assert (= out from_m_redc_out)) ; native 28
+(assert (not (= (mod (- out x) 16665365161116198281) 0))) ; native 29
+; algebraic part
+(assert (eqmodP1 (PAdd (PConst x_into_m_redc_out) (PMul (PConst from_m_redc_m) (PConst 16665365161116198281))) (PConst nia_r_0) (PConst 18446744073709551616))) ; poly 2
+(assert (eqmodP1 (PConst x_into_m_redc_out) (PConst nia_r_1) (PConst 18446744073709551616))) ; poly 6
+(assert (eqmodP1 (PMul (PConst nia_r_1) (PConst 5061578420178542407)) (PConst nia_r_2) (PConst 18446744073709551616))) ; poly 9
+(assert (eqmodP1 (PAdd (PMul (PConst x) (PConst 10486058040247411932)) (PMul (PConst x_into_m_redc_m) (PConst 16665365161116198281))) (PConst nia_r_3) (PConst 18446744073709551616))) ; poly 12
+(assert (eqmodP1 (PMul (PConst x) (PConst 10486058040247411932)) (PConst nia_r_4) (PConst 18446744073709551616))) ; poly 16
+(assert (eqmodP1 (PMul (PConst nia_r_4) (PConst 5061578420178542407)) (PConst nia_r_5) (PConst 18446744073709551616))) ; poly 19
+(assert (not (eqmodP1 (PConst out) (PConst x) (PConst 16665365161116198281)))) ; poly 29
+(check-sat)
+(exit)

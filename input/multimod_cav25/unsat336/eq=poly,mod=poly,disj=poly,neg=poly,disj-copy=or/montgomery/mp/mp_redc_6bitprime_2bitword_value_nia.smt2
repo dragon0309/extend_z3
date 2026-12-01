@@ -1,0 +1,290 @@
+; smt2-translate --mode eq=poly,mod=poly,disj=poly,neg=poly,disj-copy=or (eq=poly,mod=poly,disj=poly,neg=poly,disj-copy=or)
+; source: work/multimod_cav25/qf_nia/montgomery/mp/mp_redc_6bitprime_2bitword_value_nia.smt2
+; conjuncts per class (total / with a copy / kept native / kept as copy): eq 45/45/0/45 mod 36/36/0/36 disj 0/0/0/0 neg 1/1/0/1 other 94/0/94/0; selectors 0
+(set-info :smt-lib-version 2.6)
+(set-logic ALL)
+(set-info :status unsat)
+(declare-datatype Poly
+  (par (T)
+    ((PConst (const_c T))
+     (PVar   (var_name String))
+     (PNeg   (neg_p (Poly T)))
+     (PAdd   (add_l (Poly T)) (add_r (Poly T)))
+     (PSub   (sub_l (Poly T)) (sub_r (Poly T)))
+     (PMul   (mul_l (Poly T)) (mul_r (Poly T)))
+     (PPow   (pow_base (Poly T)) (pow_k Int)))))
+(declare-fun eqP ((Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP1 ((Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP2 ((Poly Int) (Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP3 ((Poly Int) (Poly Int) (Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP4 ((Poly Int) (Poly Int) (Poly Int) (Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun nia_r_0 () Int)
+(declare-fun redc_t1_2 () Int)
+(declare-fun redc_m2 () Int)
+(declare-fun nia_q_0 () Int)
+(declare-fun nia_r_1 () Int)
+(declare-fun redc_t1_3 () Int)
+(declare-fun nia_q_1 () Int)
+(declare-fun nia_r_2 () Int)
+(declare-fun redc_t1_4 () Int)
+(declare-fun nia_q_2 () Int)
+(declare-fun nia_r_3 () Int)
+(declare-fun redc_t1_5 () Int)
+(declare-fun nia_q_3 () Int)
+(declare-fun nia_r_4 () Int)
+(declare-fun redc_t1_6 () Int)
+(declare-fun nia_r_5 () Int)
+(declare-fun nia_r_6 () Int)
+(declare-fun nia_r_7 () Int)
+(declare-fun nia_r_8 () Int)
+(declare-fun nia_r_9 () Int)
+(declare-fun nia_r_10 () Int)
+(declare-fun redc_t0_1 () Int)
+(declare-fun redc_m1 () Int)
+(declare-fun nia_q_10 () Int)
+(declare-fun nia_r_11 () Int)
+(declare-fun redc_t0_2 () Int)
+(declare-fun nia_q_11 () Int)
+(declare-fun nia_r_12 () Int)
+(declare-fun redc_t0_3 () Int)
+(declare-fun nia_q_12 () Int)
+(declare-fun nia_r_13 () Int)
+(declare-fun redc_t0_4 () Int)
+(declare-fun nia_q_13 () Int)
+(declare-fun nia_r_14 () Int)
+(declare-fun redc_t0_5 () Int)
+(declare-fun nia_q_14 () Int)
+(declare-fun nia_r_15 () Int)
+(declare-fun redc_t0_6 () Int)
+(declare-fun nia_r_16 () Int)
+(declare-fun nia_r_17 () Int)
+(declare-fun nia_r_18 () Int)
+(declare-fun nia_r_19 () Int)
+(declare-fun nia_r_20 () Int)
+(declare-fun nia_r_21 () Int)
+(declare-fun nia_r_22 () Int)
+(declare-fun in0 () Int)
+(declare-fun redc_m0 () Int)
+(declare-fun nia_q_22 () Int)
+(declare-fun nia_r_23 () Int)
+(declare-fun in1 () Int)
+(declare-fun nia_q_23 () Int)
+(declare-fun nia_r_24 () Int)
+(declare-fun in2 () Int)
+(declare-fun nia_q_24 () Int)
+(declare-fun nia_r_25 () Int)
+(declare-fun in3 () Int)
+(declare-fun nia_q_25 () Int)
+(declare-fun nia_r_26 () Int)
+(declare-fun in4 () Int)
+(declare-fun nia_q_26 () Int)
+(declare-fun nia_r_27 () Int)
+(declare-fun in5 () Int)
+(declare-fun nia_q_27 () Int)
+(declare-fun nia_r_28 () Int)
+(declare-fun nia_r_29 () Int)
+(declare-fun nia_r_30 () Int)
+(declare-fun nia_r_31 () Int)
+(declare-fun nia_r_32 () Int)
+(declare-fun nia_r_33 () Int)
+(declare-fun nia_r_34 () Int)
+(declare-fun nia_r_35 () Int)
+(declare-fun redc_t0_0 () Int)
+(declare-fun redc_t1_1 () Int)
+(declare-fun redc_t2_2 () Int)
+(declare-fun redc_t2_3 () Int)
+(declare-fun redc_t2_4 () Int)
+(declare-fun redc_t2_5 () Int)
+(declare-fun redc_t2_6 () Int)
+(declare-fun redc_s0 () Int)
+(declare-fun redc_s1 () Int)
+(declare-fun redc_s2 () Int)
+(declare-fun redc_s3 () Int)
+(declare-fun redc_subn_subfull () Int)
+(declare-fun redc_subn_intodigits_digit0 () Int)
+(declare-fun redc_subn_intodigits_digit1 () Int)
+(declare-fun redc_subn_intodigits_digit2 () Int)
+(declare-fun redc_subn_intodigits_digit3 () Int)
+(declare-fun out0 () Int)
+(declare-fun out1 () Int)
+(declare-fun out2 () Int)
+; native part
+(assert (>= nia_r_0 0)) ; native 0
+(assert (< nia_r_0 4)) ; native 1
+(assert (>= nia_r_1 0)) ; native 4
+(assert (< nia_r_1 4)) ; native 5
+(assert (>= nia_r_2 0)) ; native 8
+(assert (< nia_r_2 4)) ; native 9
+(assert (>= nia_r_3 0)) ; native 12
+(assert (< nia_r_3 4)) ; native 13
+(assert (>= nia_r_4 0)) ; native 16
+(assert (< nia_r_4 4)) ; native 17
+(assert (>= nia_r_5 0)) ; native 19
+(assert (< nia_r_5 4)) ; native 20
+(assert (>= nia_r_6 0)) ; native 22
+(assert (< nia_r_6 4)) ; native 23
+(assert (>= nia_r_7 0)) ; native 25
+(assert (< nia_r_7 4)) ; native 26
+(assert (>= nia_r_8 0)) ; native 28
+(assert (< nia_r_8 4)) ; native 29
+(assert (>= nia_r_9 0)) ; native 31
+(assert (< nia_r_9 4)) ; native 32
+(assert (>= nia_r_10 0)) ; native 34
+(assert (< nia_r_10 4)) ; native 35
+(assert (>= nia_r_11 0)) ; native 38
+(assert (< nia_r_11 4)) ; native 39
+(assert (>= nia_r_12 0)) ; native 42
+(assert (< nia_r_12 4)) ; native 43
+(assert (>= nia_r_13 0)) ; native 46
+(assert (< nia_r_13 4)) ; native 47
+(assert (>= nia_r_14 0)) ; native 50
+(assert (< nia_r_14 4)) ; native 51
+(assert (>= nia_r_15 0)) ; native 54
+(assert (< nia_r_15 4)) ; native 55
+(assert (>= nia_r_16 0)) ; native 57
+(assert (< nia_r_16 4)) ; native 58
+(assert (>= nia_r_17 0)) ; native 60
+(assert (< nia_r_17 4)) ; native 61
+(assert (>= nia_r_18 0)) ; native 63
+(assert (< nia_r_18 4)) ; native 64
+(assert (>= nia_r_19 0)) ; native 66
+(assert (< nia_r_19 4)) ; native 67
+(assert (>= nia_r_20 0)) ; native 69
+(assert (< nia_r_20 4)) ; native 70
+(assert (>= nia_r_21 0)) ; native 72
+(assert (< nia_r_21 4)) ; native 73
+(assert (>= nia_r_22 0)) ; native 75
+(assert (< nia_r_22 4)) ; native 76
+(assert (>= nia_r_23 0)) ; native 79
+(assert (< nia_r_23 4)) ; native 80
+(assert (>= nia_r_24 0)) ; native 83
+(assert (< nia_r_24 4)) ; native 84
+(assert (>= nia_r_25 0)) ; native 87
+(assert (< nia_r_25 4)) ; native 88
+(assert (>= nia_r_26 0)) ; native 91
+(assert (< nia_r_26 4)) ; native 92
+(assert (>= nia_r_27 0)) ; native 95
+(assert (< nia_r_27 4)) ; native 96
+(assert (>= nia_r_28 0)) ; native 99
+(assert (< nia_r_28 4)) ; native 100
+(assert (>= nia_r_29 0)) ; native 102
+(assert (< nia_r_29 4)) ; native 103
+(assert (>= nia_r_30 0)) ; native 105
+(assert (< nia_r_30 4)) ; native 106
+(assert (>= nia_r_31 0)) ; native 108
+(assert (< nia_r_31 4)) ; native 109
+(assert (>= nia_r_32 0)) ; native 111
+(assert (< nia_r_32 4)) ; native 112
+(assert (>= nia_r_33 0)) ; native 114
+(assert (< nia_r_33 4)) ; native 115
+(assert (>= nia_r_34 0)) ; native 117
+(assert (< nia_r_34 4)) ; native 118
+(assert (>= nia_r_35 0)) ; native 120
+(assert (< nia_r_35 4)) ; native 121
+(assert (let ((a!1 (* 4 (+ in4 (* 4 (+ in5 0)))))) (let ((a!2 (* 4 (+ in2 (* 4 (+ in3 a!1)))))) (>= (+ in0 (* 4 (+ in1 a!2))) 0)))) ; native 123
+(assert (let ((a!1 (* 4 (+ in4 (* 4 (+ in5 0)))))) (let ((a!2 (* 4 (+ in2 (* 4 (+ in3 a!1)))))) (< (+ in0 (* 4 (+ in1 a!2))) 3392)))) ; native 124
+(assert (>= in0 0)) ; native 125
+(assert (< in0 4)) ; native 126
+(assert (>= in1 0)) ; native 127
+(assert (< in1 4)) ; native 128
+(assert (>= in2 0)) ; native 129
+(assert (< in2 4)) ; native 130
+(assert (>= in3 0)) ; native 131
+(assert (< in3 4)) ; native 132
+(assert (>= in4 0)) ; native 133
+(assert (< in4 4)) ; native 134
+(assert (>= in5 0)) ; native 135
+(assert (< in5 4)) ; native 136
+(assert (>= redc_subn_intodigits_digit0 0)) ; native 163
+(assert (< redc_subn_intodigits_digit0 4)) ; native 164
+(assert (>= redc_subn_intodigits_digit1 0)) ; native 165
+(assert (< redc_subn_intodigits_digit1 4)) ; native 166
+(assert (>= redc_subn_intodigits_digit2 0)) ; native 167
+(assert (< redc_subn_intodigits_digit2 4)) ; native 168
+(assert (>= redc_subn_intodigits_digit3 0)) ; native 169
+(assert (< redc_subn_intodigits_digit3 4)) ; native 170
+; algebraic part
+(assert (let ((a!1 (PAdd (PAdd (PConst redc_t1_2) (PMul (PConst redc_m2) (PConst 1))) (PConst 0)))) (eqmodP1 a!1 (PConst nia_r_0) (PConst 4)))) ; poly 2
+(assert (let ((a!1 (PAdd (PAdd (PConst redc_t1_2) (PMul (PConst redc_m2) (PConst 1))) (PConst 0)))) (eqP (PSub a!1 (PConst nia_r_0)) (PMul (PConst nia_q_0) (PConst 4))))) ; poly 3
+(assert (let ((a!1 (PAdd (PAdd (PConst redc_t1_3) (PMul (PConst redc_m2) (PConst 1))) (PConst nia_q_0)))) (eqmodP1 a!1 (PConst nia_r_1) (PConst 4)))) ; poly 6
+(assert (let ((a!1 (PAdd (PAdd (PConst redc_t1_3) (PMul (PConst redc_m2) (PConst 1))) (PConst nia_q_0)))) (eqP (PSub a!1 (PConst nia_r_1)) (PMul (PConst nia_q_1) (PConst 4))))) ; poly 7
+(assert (let ((a!1 (PAdd (PAdd (PConst redc_t1_4) (PMul (PConst redc_m2) (PConst 3))) (PConst nia_q_1)))) (eqmodP1 a!1 (PConst nia_r_2) (PConst 4)))) ; poly 10
+(assert (let ((a!1 (PAdd (PAdd (PConst redc_t1_4) (PMul (PConst redc_m2) (PConst 3))) (PConst nia_q_1)))) (eqP (PSub a!1 (PConst nia_r_2)) (PMul (PConst nia_q_2) (PConst 4))))) ; poly 11
+(assert (eqmodP1 (PAdd (PConst redc_t1_5) (PConst nia_q_2)) (PConst nia_r_3) (PConst 4))) ; poly 14
+(assert (eqP (PSub (PAdd (PConst redc_t1_5) (PConst nia_q_2)) (PConst nia_r_3)) (PMul (PConst nia_q_3) (PConst 4)))) ; poly 15
+(assert (eqmodP1 (PAdd (PConst redc_t1_6) (PConst nia_q_3)) (PConst nia_r_4) (PConst 4))) ; poly 18
+(assert (eqmodP1 (PAdd (PConst redc_t1_5) (PConst nia_q_2)) (PConst nia_r_5) (PConst 4))) ; poly 21
+(assert (let ((a!1 (PAdd (PAdd (PConst redc_t1_4) (PMul (PConst redc_m2) (PConst 3))) (PConst nia_q_1)))) (eqmodP1 a!1 (PConst nia_r_6) (PConst 4)))) ; poly 24
+(assert (let ((a!1 (PAdd (PAdd (PConst redc_t1_3) (PMul (PConst redc_m2) (PConst 1))) (PConst nia_q_0)))) (eqmodP1 a!1 (PConst nia_r_7) (PConst 4)))) ; poly 27
+(assert (let ((a!1 (PAdd (PAdd (PConst redc_t1_2) (PMul (PConst redc_m2) (PConst 1))) (PConst 0)))) (eqmodP1 a!1 (PConst nia_r_8) (PConst 4)))) ; poly 30
+(assert (eqmodP1 (PMul (PConst redc_t1_2) (PConst 3)) (PConst nia_r_9) (PConst 4))) ; poly 33
+(assert (let ((a!1 (PAdd (PAdd (PConst redc_t0_1) (PMul (PConst redc_m1) (PConst 1))) (PConst 0)))) (eqmodP1 a!1 (PConst nia_r_10) (PConst 4)))) ; poly 36
+(assert (let ((a!1 (PAdd (PAdd (PConst redc_t0_1) (PMul (PConst redc_m1) (PConst 1))) (PConst 0)))) (eqP (PSub a!1 (PConst nia_r_10)) (PMul (PConst nia_q_10) (PConst 4))))) ; poly 37
+(assert (let ((a!1 (PAdd (PAdd (PConst redc_t0_2) (PMul (PConst redc_m1) (PConst 1))) (PConst nia_q_10)))) (eqmodP1 a!1 (PConst nia_r_11) (PConst 4)))) ; poly 40
+(assert (let ((a!1 (PAdd (PAdd (PConst redc_t0_2) (PMul (PConst redc_m1) (PConst 1))) (PConst nia_q_10)))) (eqP (PSub a!1 (PConst nia_r_11)) (PMul (PConst nia_q_11) (PConst 4))))) ; poly 41
+(assert (let ((a!1 (PAdd (PAdd (PConst redc_t0_3) (PMul (PConst redc_m1) (PConst 3))) (PConst nia_q_11)))) (eqmodP1 a!1 (PConst nia_r_12) (PConst 4)))) ; poly 44
+(assert (let ((a!1 (PAdd (PAdd (PConst redc_t0_3) (PMul (PConst redc_m1) (PConst 3))) (PConst nia_q_11)))) (eqP (PSub a!1 (PConst nia_r_12)) (PMul (PConst nia_q_12) (PConst 4))))) ; poly 45
+(assert (eqmodP1 (PAdd (PConst redc_t0_4) (PConst nia_q_12)) (PConst nia_r_13) (PConst 4))) ; poly 48
+(assert (eqP (PSub (PAdd (PConst redc_t0_4) (PConst nia_q_12)) (PConst nia_r_13)) (PMul (PConst nia_q_13) (PConst 4)))) ; poly 49
+(assert (eqmodP1 (PAdd (PConst redc_t0_5) (PConst nia_q_13)) (PConst nia_r_14) (PConst 4))) ; poly 52
+(assert (eqP (PSub (PAdd (PConst redc_t0_5) (PConst nia_q_13)) (PConst nia_r_14)) (PMul (PConst nia_q_14) (PConst 4)))) ; poly 53
+(assert (eqmodP1 (PAdd (PConst redc_t0_6) (PConst nia_q_14)) (PConst nia_r_15) (PConst 4))) ; poly 56
+(assert (eqmodP1 (PAdd (PConst redc_t0_5) (PConst nia_q_13)) (PConst nia_r_16) (PConst 4))) ; poly 59
+(assert (eqmodP1 (PAdd (PConst redc_t0_4) (PConst nia_q_12)) (PConst nia_r_17) (PConst 4))) ; poly 62
+(assert (let ((a!1 (PAdd (PAdd (PConst redc_t0_3) (PMul (PConst redc_m1) (PConst 3))) (PConst nia_q_11)))) (eqmodP1 a!1 (PConst nia_r_18) (PConst 4)))) ; poly 65
+(assert (let ((a!1 (PAdd (PAdd (PConst redc_t0_2) (PMul (PConst redc_m1) (PConst 1))) (PConst nia_q_10)))) (eqmodP1 a!1 (PConst nia_r_19) (PConst 4)))) ; poly 68
+(assert (let ((a!1 (PAdd (PAdd (PConst redc_t0_1) (PMul (PConst redc_m1) (PConst 1))) (PConst 0)))) (eqmodP1 a!1 (PConst nia_r_20) (PConst 4)))) ; poly 71
+(assert (eqmodP1 (PMul (PConst redc_t0_1) (PConst 3)) (PConst nia_r_21) (PConst 4))) ; poly 74
+(assert (let ((a!1 (PAdd (PAdd (PConst in0) (PMul (PConst redc_m0) (PConst 1))) (PConst 0)))) (eqmodP1 a!1 (PConst nia_r_22) (PConst 4)))) ; poly 77
+(assert (let ((a!1 (PAdd (PAdd (PConst in0) (PMul (PConst redc_m0) (PConst 1))) (PConst 0)))) (eqP (PSub a!1 (PConst nia_r_22)) (PMul (PConst nia_q_22) (PConst 4))))) ; poly 78
+(assert (let ((a!1 (PAdd (PAdd (PConst in1) (PMul (PConst redc_m0) (PConst 1))) (PConst nia_q_22)))) (eqmodP1 a!1 (PConst nia_r_23) (PConst 4)))) ; poly 81
+(assert (let ((a!1 (PAdd (PAdd (PConst in1) (PMul (PConst redc_m0) (PConst 1))) (PConst nia_q_22)))) (eqP (PSub a!1 (PConst nia_r_23)) (PMul (PConst nia_q_23) (PConst 4))))) ; poly 82
+(assert (let ((a!1 (PAdd (PAdd (PConst in2) (PMul (PConst redc_m0) (PConst 3))) (PConst nia_q_23)))) (eqmodP1 a!1 (PConst nia_r_24) (PConst 4)))) ; poly 85
+(assert (let ((a!1 (PAdd (PAdd (PConst in2) (PMul (PConst redc_m0) (PConst 3))) (PConst nia_q_23)))) (eqP (PSub a!1 (PConst nia_r_24)) (PMul (PConst nia_q_24) (PConst 4))))) ; poly 86
+(assert (eqmodP1 (PAdd (PConst in3) (PConst nia_q_24)) (PConst nia_r_25) (PConst 4))) ; poly 89
+(assert (eqP (PSub (PAdd (PConst in3) (PConst nia_q_24)) (PConst nia_r_25)) (PMul (PConst nia_q_25) (PConst 4)))) ; poly 90
+(assert (eqmodP1 (PAdd (PConst in4) (PConst nia_q_25)) (PConst nia_r_26) (PConst 4))) ; poly 93
+(assert (eqP (PSub (PAdd (PConst in4) (PConst nia_q_25)) (PConst nia_r_26)) (PMul (PConst nia_q_26) (PConst 4)))) ; poly 94
+(assert (eqmodP1 (PAdd (PConst in5) (PConst nia_q_26)) (PConst nia_r_27) (PConst 4))) ; poly 97
+(assert (eqP (PSub (PAdd (PConst in5) (PConst nia_q_26)) (PConst nia_r_27)) (PMul (PConst nia_q_27) (PConst 4)))) ; poly 98
+(assert (eqmodP1 (PAdd (PConst 0) (PConst nia_q_27)) (PConst nia_r_28) (PConst 4))) ; poly 101
+(assert (eqmodP1 (PAdd (PConst in5) (PConst nia_q_26)) (PConst nia_r_29) (PConst 4))) ; poly 104
+(assert (eqmodP1 (PAdd (PConst in4) (PConst nia_q_25)) (PConst nia_r_30) (PConst 4))) ; poly 107
+(assert (eqmodP1 (PAdd (PConst in3) (PConst nia_q_24)) (PConst nia_r_31) (PConst 4))) ; poly 110
+(assert (let ((a!1 (PAdd (PAdd (PConst in2) (PMul (PConst redc_m0) (PConst 3))) (PConst nia_q_23)))) (eqmodP1 a!1 (PConst nia_r_32) (PConst 4)))) ; poly 113
+(assert (let ((a!1 (PAdd (PAdd (PConst in1) (PMul (PConst redc_m0) (PConst 1))) (PConst nia_q_22)))) (eqmodP1 a!1 (PConst nia_r_33) (PConst 4)))) ; poly 116
+(assert (let ((a!1 (PAdd (PAdd (PConst in0) (PMul (PConst redc_m0) (PConst 1))) (PConst 0)))) (eqmodP1 a!1 (PConst nia_r_34) (PConst 4)))) ; poly 119
+(assert (eqmodP1 (PMul (PConst in0) (PConst 3)) (PConst nia_r_35) (PConst 4))) ; poly 122
+(assert (eqP (PConst redc_m0) (PConst nia_r_35))) ; poly 137
+(assert (eqP (PConst redc_t0_0) (PConst nia_r_34))) ; poly 138
+(assert (eqP (PConst redc_t0_1) (PConst nia_r_33))) ; poly 139
+(assert (eqP (PConst redc_t0_2) (PConst nia_r_32))) ; poly 140
+(assert (eqP (PConst redc_t0_3) (PConst nia_r_31))) ; poly 141
+(assert (eqP (PConst redc_t0_4) (PConst nia_r_30))) ; poly 142
+(assert (eqP (PConst redc_t0_5) (PConst nia_r_29))) ; poly 143
+(assert (eqP (PConst redc_t0_6) (PConst nia_r_28))) ; poly 144
+(assert (eqP (PConst redc_m1) (PConst nia_r_21))) ; poly 145
+(assert (eqP (PConst redc_t1_1) (PConst nia_r_20))) ; poly 146
+(assert (eqP (PConst redc_t1_2) (PConst nia_r_19))) ; poly 147
+(assert (eqP (PConst redc_t1_3) (PConst nia_r_18))) ; poly 148
+(assert (eqP (PConst redc_t1_4) (PConst nia_r_17))) ; poly 149
+(assert (eqP (PConst redc_t1_5) (PConst nia_r_16))) ; poly 150
+(assert (eqP (PConst redc_t1_6) (PConst nia_r_15))) ; poly 151
+(assert (eqP (PConst redc_m2) (PConst nia_r_9))) ; poly 152
+(assert (eqP (PConst redc_t2_2) (PConst nia_r_8))) ; poly 153
+(assert (eqP (PConst redc_t2_3) (PConst nia_r_7))) ; poly 154
+(assert (eqP (PConst redc_t2_4) (PConst nia_r_6))) ; poly 155
+(assert (eqP (PConst redc_t2_5) (PConst nia_r_5))) ; poly 156
+(assert (eqP (PConst redc_t2_6) (PConst nia_r_4))) ; poly 157
+(assert (eqP (PConst redc_s0) (PConst redc_t2_3))) ; poly 158
+(assert (eqP (PConst redc_s1) (PConst redc_t2_4))) ; poly 159
+(assert (eqP (PConst redc_s2) (PConst redc_t2_5))) ; poly 160
+(assert (eqP (PConst redc_s3) (PConst redc_t2_6))) ; poly 161
+(assert (let ((a!1 (PAdd (PConst redc_s2) (PMul (PConst 4) (PAdd (PConst redc_s3) (PConst 0)))))) (let ((a!2 (PMul (PConst 4) (PAdd (PConst redc_s1) (PMul (PConst 4) a!1))))) (eqP (PConst redc_subn_subfull) (PSub (PAdd (PConst redc_s0) a!2) (PConst 53)))))) ; poly 162
+(assert (let ((a!1 (PAdd (PConst redc_subn_intodigits_digit2) (PMul (PConst 4) (PAdd (PConst redc_subn_intodigits_digit3) (PConst 0)))))) (let ((a!2 (PMul (PConst 4) (PAdd (PConst redc_subn_intodigits_digit1) (PMul (PConst 4) a!1))))) (eqP (PAdd (PConst redc_subn_intodigits_digit0) a!2) (PConst redc_subn_subfull))))) ; poly 171
+(assert (eqP (PConst out0) (PConst redc_subn_intodigits_digit0))) ; poly 172
+(assert (eqP (PConst out1) (PConst redc_subn_intodigits_digit1))) ; poly 173
+(assert (eqP (PConst out2) (PConst redc_subn_intodigits_digit2))) ; poly 174
+(assert (let ((a!1 (PAdd (PConst out1) (PMul (PConst 4) (PAdd (PConst out2) (PConst 0))))) (a!2 (PAdd (PConst in4) (PMul (PConst 4) (PAdd (PConst in5) (PConst 0)))))) (let ((a!3 (PMul (PConst 4) (PAdd (PConst in3) (PMul (PConst 4) a!2))))) (let ((a!4 (PAdd (PConst in1) (PMul (PConst 4) (PAdd (PConst in2) a!3))))) (let ((a!5 (PMul (PAdd (PConst in0) (PMul (PConst 4) a!4)) (PConst 29)))) (let ((a!6 (eqmodP1 (PAdd (PConst out0) (PMul (PConst 4) a!1)) a!5 (PConst 53)))) (not a!6))))))) ; poly 175
+(check-sat)
+(exit)

@@ -1,0 +1,111 @@
+; smt2-translate --mode eq=both,mod=native,disj=native,neg=native (eq=both,mod=native,disj=native,neg=native)
+; source: work/multimod_cav25/qf_nia/mp_field/o1js_cor/o1js_adder/01js_6_2.smt2
+; conjuncts per class (total / with a copy / kept native / kept as copy): eq 0/0/0/0 mod 2/2/2/0 disj 18/18/18/0 neg 1/1/1/0 other 42/0/42/0; selectors 0
+(set-info :smt-lib-version 2.6)
+(set-logic QF_NIA)
+(set-info :status unsat)
+(declare-fun in_s0 () Int)
+(declare-fun in_s1 () Int)
+(declare-fun in_s2 () Int)
+(declare-fun in_s3 () Int)
+(declare-fun in_s4 () Int)
+(declare-fun in_s5 () Int)
+(declare-fun c0 () Int)
+(declare-fun c1 () Int)
+(declare-fun c2 () Int)
+(declare-fun c3 () Int)
+(declare-fun c4 () Int)
+(declare-fun c5 () Int)
+(declare-fun q0 () Int)
+(declare-fun q1 () Int)
+(declare-fun q2 () Int)
+(declare-fun q3 () Int)
+(declare-fun q4 () Int)
+(declare-fun q5 () Int)
+(declare-fun r0 () Int)
+(declare-fun r1 () Int)
+(declare-fun r2 () Int)
+(declare-fun in_x0.0 () Int)
+(declare-fun in_x0.1 () Int)
+(declare-fun in_x0.2 () Int)
+(declare-fun in_x1.0 () Int)
+(declare-fun in_x1.1 () Int)
+(declare-fun in_x1.2 () Int)
+(declare-fun in_x2.0 () Int)
+(declare-fun in_x2.1 () Int)
+(declare-fun in_x2.2 () Int)
+(declare-fun in_x3.0 () Int)
+(declare-fun in_x3.1 () Int)
+(declare-fun in_x3.2 () Int)
+(declare-fun in_x4.0 () Int)
+(declare-fun in_x4.1 () Int)
+(declare-fun in_x4.2 () Int)
+(declare-fun in_x5.0 () Int)
+(declare-fun in_x5.1 () Int)
+(declare-fun in_x5.2 () Int)
+; native part
+(assert (or (= in_s0 (- 1)) (= in_s0 1))) ; native 0
+(assert (or (= in_s1 (- 1)) (= in_s1 1))) ; native 1
+(assert (or (= in_s2 (- 1)) (= in_s2 1))) ; native 2
+(assert (or (= in_s3 (- 1)) (= in_s3 1))) ; native 3
+(assert (or (= in_s4 (- 1)) (= in_s4 1))) ; native 4
+(assert (or (= in_s5 (- 1)) (= in_s5 1))) ; native 5
+(assert (or (= c0 (- 1)) (= c0 0) (= c0 1))) ; native 6
+(assert (or (= c1 (- 1)) (= c1 0) (= c1 1))) ; native 7
+(assert (or (= c2 (- 1)) (= c2 0) (= c2 1))) ; native 8
+(assert (or (= c3 (- 1)) (= c3 0) (= c3 1))) ; native 9
+(assert (or (= c4 (- 1)) (= c4 0) (= c4 1))) ; native 10
+(assert (or (= c5 (- 1)) (= c5 0) (= c5 1))) ; native 11
+(assert (or (= q0 0) (= q0 in_s0))) ; native 12
+(assert (or (= q1 0) (= q1 in_s1))) ; native 13
+(assert (or (= q2 0) (= q2 in_s2))) ; native 14
+(assert (or (= q3 0) (= q3 in_s3))) ; native 15
+(assert (or (= q4 0) (= q4 in_s4))) ; native 16
+(assert (or (= q5 0) (= q5 in_s5))) ; native 17
+(assert (>= r0 0)) ; native 18
+(assert (< r0 309485009821345068724781055)) ; native 19
+(assert (>= r1 0)) ; native 20
+(assert (< r1 309485009821345068724781055)) ; native 21
+(assert (>= r2 0)) ; native 22
+(assert (< r2 309485009821345068724781055)) ; native 23
+(assert (>= in_x0.0 0)) ; native 24
+(assert (< in_x0.0 309485009821345068724781055)) ; native 25
+(assert (>= in_x0.1 0)) ; native 26
+(assert (< in_x0.1 309485009821345068724781055)) ; native 27
+(assert (>= in_x0.2 0)) ; native 28
+(assert (< in_x0.2 309485009821345068724781055)) ; native 29
+(assert (>= in_x1.0 0)) ; native 30
+(assert (< in_x1.0 309485009821345068724781055)) ; native 31
+(assert (>= in_x1.1 0)) ; native 32
+(assert (< in_x1.1 309485009821345068724781055)) ; native 33
+(assert (>= in_x1.2 0)) ; native 34
+(assert (< in_x1.2 309485009821345068724781055)) ; native 35
+(assert (>= in_x2.0 0)) ; native 36
+(assert (< in_x2.0 309485009821345068724781055)) ; native 37
+(assert (>= in_x2.1 0)) ; native 38
+(assert (< in_x2.1 309485009821345068724781055)) ; native 39
+(assert (>= in_x2.2 0)) ; native 40
+(assert (< in_x2.2 309485009821345068724781055)) ; native 41
+(assert (>= in_x3.0 0)) ; native 42
+(assert (< in_x3.0 309485009821345068724781055)) ; native 43
+(assert (>= in_x3.1 0)) ; native 44
+(assert (< in_x3.1 309485009821345068724781055)) ; native 45
+(assert (>= in_x3.2 0)) ; native 46
+(assert (< in_x3.2 309485009821345068724781055)) ; native 47
+(assert (>= in_x4.0 0)) ; native 48
+(assert (< in_x4.0 309485009821345068724781055)) ; native 49
+(assert (>= in_x4.1 0)) ; native 50
+(assert (< in_x4.1 309485009821345068724781055)) ; native 51
+(assert (>= in_x4.2 0)) ; native 52
+(assert (< in_x4.2 309485009821345068724781055)) ; native 53
+(assert (>= in_x5.0 0)) ; native 54
+(assert (< in_x5.0 309485009821345068724781055)) ; native 55
+(assert (>= in_x5.1 0)) ; native 56
+(assert (< in_x5.1 309485009821345068724781055)) ; native 57
+(assert (>= in_x5.2 0)) ; native 58
+(assert (< in_x5.2 309485009821345068724781055)) ; native 59
+(assert (let ((a!1 (+ (* in_s0 (+ in_x0.0 (* 309485009821345068724781056 in_x0.1))) (* in_s1 (+ in_x1.0 (* 309485009821345068724781056 in_x1.1))) (* in_s2 (+ in_x2.0 (* 309485009821345068724781056 in_x2.1))) (* in_s3 (+ in_x3.0 (* 309485009821345068724781056 in_x3.1))) (* in_s4 (+ in_x4.0 (* 309485009821345068724781056 in_x4.1))) (* in_s5 (+ in_x5.0 (* 309485009821345068724781056 in_x5.1))) (* (- 24303460556453043484310010803329790766052785487789777) (+ q0 q1 q2 q3 q4 q5)) (* (- 95780971304118053647396689196894323976171195136475136) (+ c0 c1 c2 c3 c4 c5))))) (let ((a!2 (mod (- (+ r0 (* 309485009821345068724781056 r1)) a!1) 25627131419012161453852508654105752825906546466908865140940902146335238715499))) (= a!2 0)))) ; native 60
+(assert (let ((a!1 (- r2 (+ (* in_s0 in_x0.2) (* in_s1 in_x1.2) (* in_s2 in_x2.2) (* in_s3 in_x3.2) (* in_s4 in_x4.2) (* in_s5 in_x5.2) (* (- 270607553810660374861887) (+ q0 q1 q2 q3 q4 q5)) c0 c1 c2 c3 c4 c5)))) (= (mod a!1 25627131419012161453852508654105752825906546466908865140940902146335238715499) 0))) ; native 61
+(assert (let ((a!1 (+ (* in_s0 (+ in_x0.0 (* 309485009821345068724781056 in_x0.1) (* 95780971304118053647396689196894323976171195136475136 in_x0.2))) (* in_s1 (+ in_x1.0 (* 309485009821345068724781056 in_x1.1) (* 95780971304118053647396689196894323976171195136475136 in_x1.2))) (* in_s2 (+ in_x2.0 (* 309485009821345068724781056 in_x2.1) (* 95780971304118053647396689196894323976171195136475136 in_x2.2))) (* in_s3 (+ in_x3.0 (* 309485009821345068724781056 in_x3.1) (* 95780971304118053647396689196894323976171195136475136 in_x3.2))) (* in_s4 (+ in_x4.0 (* 309485009821345068724781056 in_x4.1) (* 95780971304118053647396689196894323976171195136475136 in_x4.2))) (* in_s5 (+ in_x5.0 (* 309485009821345068724781056 in_x5.1) (* 95780971304118053647396689196894323976171195136475136 in_x5.2)))))) (let ((a!2 (mod (- a!1 (+ r0 (* 309485009821345068724781056 r1) (* 95780971304118053647396689196894323976171195136475136 r2))) 25919054346216443422676750311676725758534304309821607274305151706837497331409))) (not (= a!2 0))))) ; native 62
+(check-sat)
+(exit)

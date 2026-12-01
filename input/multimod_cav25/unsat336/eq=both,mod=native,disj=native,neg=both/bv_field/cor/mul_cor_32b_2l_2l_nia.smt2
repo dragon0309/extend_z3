@@ -1,0 +1,107 @@
+; smt2-translate --mode eq=both,mod=native,disj=native,neg=both (eq=both,mod=native,disj=native,neg=both)
+; source: work/multimod_cav25/qf_nia/bv_field/cor/mul_cor_32b_2l_2l_nia.smt2
+; conjuncts per class (total / with a copy / kept native / kept as copy): eq 0/0/0/0 mod 10/10/10/0 disj 0/0/0/0 neg 1/1/1/1 other 54/0/54/0; selectors 0
+(set-info :smt-lib-version 2.6)
+(set-logic ALL)
+(set-info :status unknown)
+(declare-datatype Poly
+  (par (T)
+    ((PConst (const_c T))
+     (PVar   (var_name String))
+     (PNeg   (neg_p (Poly T)))
+     (PAdd   (add_l (Poly T)) (add_r (Poly T)))
+     (PSub   (sub_l (Poly T)) (sub_r (Poly T)))
+     (PMul   (mul_l (Poly T)) (mul_r (Poly T)))
+     (PPow   (pow_base (Poly T)) (pow_k Int)))))
+(declare-fun eqP ((Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP1 ((Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP2 ((Poly Int) (Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP3 ((Poly Int) (Poly Int) (Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP4 ((Poly Int) (Poly Int) (Poly Int) (Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun z_3 () Int)
+(declare-fun mul_carry_s2_carry () Int)
+(declare-fun z_2 () Int)
+(declare-fun mul_carry_s2_out () Int)
+(declare-fun z_1 () Int)
+(declare-fun mul_carry_s1_out () Int)
+(declare-fun z_0 () Int)
+(declare-fun mul_carry_s0_out () Int)
+(declare-fun mul_carry_s1_carry () Int)
+(declare-fun mul_out2 () Int)
+(declare-fun mul_carry_s0_carry () Int)
+(declare-fun mul_out1 () Int)
+(declare-fun mul_out0 () Int)
+(declare-fun y_1 () Int)
+(declare-fun y_0 () Int)
+(declare-fun x_1 () Int)
+(declare-fun x_0 () Int)
+; native part
+(assert (>= z_3 0)) ; native 0
+(assert (< z_3 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 1
+(assert (>= mul_carry_s2_carry 0)) ; native 2
+(assert (< mul_carry_s2_carry 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 3
+(assert (>= z_2 0)) ; native 4
+(assert (< z_2 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 5
+(assert (>= mul_carry_s2_out 0)) ; native 6
+(assert (< mul_carry_s2_out 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 7
+(assert (>= z_1 0)) ; native 8
+(assert (< z_1 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 9
+(assert (>= mul_carry_s1_out 0)) ; native 10
+(assert (< mul_carry_s1_out 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 11
+(assert (>= z_0 0)) ; native 12
+(assert (< z_0 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 13
+(assert (>= mul_carry_s0_out 0)) ; native 14
+(assert (< mul_carry_s0_out 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 15
+(assert (>= mul_carry_s1_carry 0)) ; native 16
+(assert (< mul_carry_s1_carry 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 17
+(assert (>= mul_out2 0)) ; native 18
+(assert (< mul_out2 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 19
+(assert (>= mul_carry_s0_carry 0)) ; native 20
+(assert (< mul_carry_s0_carry 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 21
+(assert (>= mul_out1 0)) ; native 22
+(assert (< mul_out1 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 23
+(assert (>= mul_out0 0)) ; native 24
+(assert (< mul_out0 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 25
+(assert (>= y_1 0)) ; native 26
+(assert (< y_1 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 27
+(assert (>= y_0 0)) ; native 28
+(assert (< y_0 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 29
+(assert (>= x_1 0)) ; native 30
+(assert (< x_1 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 31
+(assert (>= x_0 0)) ; native 32
+(assert (< x_0 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 33
+(assert (< x_0 4294967296)) ; native 34
+(assert (>= x_0 0)) ; native 35
+(assert (< x_1 4294967296)) ; native 36
+(assert (>= x_1 0)) ; native 37
+(assert (< y_0 4294967296)) ; native 38
+(assert (>= y_0 0)) ; native 39
+(assert (< y_1 4294967296)) ; native 40
+(assert (>= y_1 0)) ; native 41
+(assert (let ((a!1 (- (+ (* mul_out0 1) (* mul_out1 0) (* mul_out2 0)) (* (+ (* x_0 1) (* x_1 0)) (+ (* y_0 1) (* y_1 0)))))) (= (mod a!1 21888242871839275222246405745257275088548364400416034343698204186575808495617) 0))) ; native 42
+(assert (let ((a!1 (- (+ (* mul_out0 1) (* mul_out1 1) (* mul_out2 1)) (* (+ (* x_0 1) (* x_1 1)) (+ (* y_0 1) (* y_1 1)))))) (= (mod a!1 21888242871839275222246405745257275088548364400416034343698204186575808495617) 0))) ; native 43
+(assert (let ((a!1 (- (+ (* mul_out0 1) (* mul_out1 2) (* mul_out2 4)) (* (+ (* x_0 1) (* x_1 2)) (+ (* y_0 1) (* y_1 2)))))) (= (mod a!1 21888242871839275222246405745257275088548364400416034343698204186575808495617) 0))) ; native 44
+(assert (< mul_carry_s0_out 4294967296)) ; native 45
+(assert (>= mul_carry_s0_out 0)) ; native 46
+(assert (< mul_carry_s0_carry 4294967296)) ; native 47
+(assert (>= mul_carry_s0_carry 0)) ; native 48
+(assert (let ((a!1 (mod (- (+ (* mul_carry_s0_carry 4294967296) mul_carry_s0_out) (+ mul_out0 0)) 21888242871839275222246405745257275088548364400416034343698204186575808495617))) (= a!1 0))) ; native 49
+(assert (< mul_carry_s1_out 4294967296)) ; native 50
+(assert (>= mul_carry_s1_out 0)) ; native 51
+(assert (< mul_carry_s1_carry 4294967296)) ; native 52
+(assert (>= mul_carry_s1_carry 0)) ; native 53
+(assert (let ((a!1 (mod (- (+ (* mul_carry_s1_carry 4294967296) mul_carry_s1_out) (+ mul_out1 mul_carry_s0_carry)) 21888242871839275222246405745257275088548364400416034343698204186575808495617))) (= a!1 0))) ; native 54
+(assert (< mul_carry_s2_out 4294967296)) ; native 55
+(assert (>= mul_carry_s2_out 0)) ; native 56
+(assert (< mul_carry_s2_carry 4294967296)) ; native 57
+(assert (>= mul_carry_s2_carry 0)) ; native 58
+(assert (let ((a!1 (mod (- (+ (* mul_carry_s2_carry 4294967296) mul_carry_s2_out) (+ mul_out2 mul_carry_s1_carry)) 21888242871839275222246405745257275088548364400416034343698204186575808495617))) (= a!1 0))) ; native 59
+(assert (= (mod (- mul_carry_s0_out z_0) 21888242871839275222246405745257275088548364400416034343698204186575808495617) 0)) ; native 60
+(assert (= (mod (- mul_carry_s1_out z_1) 21888242871839275222246405745257275088548364400416034343698204186575808495617) 0)) ; native 61
+(assert (= (mod (- mul_carry_s2_out z_2) 21888242871839275222246405745257275088548364400416034343698204186575808495617) 0)) ; native 62
+(assert (= (mod (- mul_carry_s2_carry z_3) 21888242871839275222246405745257275088548364400416034343698204186575808495617) 0)) ; native 63
+(assert (let ((a!1 (= (* (+ (* x_0 1) (* x_1 4294967296)) (+ (* y_0 1) (* y_1 4294967296))) (+ (* z_0 1) (* z_1 4294967296) (* z_2 18446744073709551616) (* z_3 79228162514264337593543950336))))) (not a!1))) ; native 64
+; algebraic part
+(assert (let ((a!1 (PMul (PAdd (PMul (PConst x_0) (PConst 1)) (PMul (PConst x_1) (PConst 4294967296))) (PAdd (PMul (PConst y_0) (PConst 1)) (PMul (PConst y_1) (PConst 4294967296))))) (a!2 (PAdd (PAdd (PMul (PConst z_0) (PConst 1)) (PMul (PConst z_1) (PConst 4294967296))) (PMul (PConst z_2) (PConst 18446744073709551616))))) (let ((a!3 (eqP a!1 (PAdd a!2 (PMul (PConst z_3) (PConst 79228162514264337593543950336)))))) (not a!3)))) ; poly 64
+(check-sat)
+(exit)

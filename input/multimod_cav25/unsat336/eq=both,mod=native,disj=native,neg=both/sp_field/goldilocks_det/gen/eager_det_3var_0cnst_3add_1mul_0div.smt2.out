@@ -1,0 +1,135 @@
+; smt2-translate --mode eq=both,mod=native,disj=native,neg=both (eq=both,mod=native,disj=native,neg=both)
+; source: work/multimod_cav25/qf_nia/sp_field/goldilocks_det/gen/eager_det_3var_0cnst_3add_1mul_0div.smt2.out
+; conjuncts per class (total / with a copy / kept native / kept as copy): eq 0/0/0/0 mod 15/15/15/0 disj 0/0/0/0 neg 1/1/1/1 other 72/0/72/0; selectors 0
+(set-info :smt-lib-version 2.6)
+(set-logic ALL)
+(set-info :status unsat)
+(declare-datatype Poly
+  (par (T)
+    ((PConst (const_c T))
+     (PVar   (var_name String))
+     (PNeg   (neg_p (Poly T)))
+     (PAdd   (add_l (Poly T)) (add_r (Poly T)))
+     (PSub   (sub_l (Poly T)) (sub_r (Poly T)))
+     (PMul   (mul_l (Poly T)) (mul_r (Poly T)))
+     (PPow   (pow_base (Poly T)) (pow_k Int)))))
+(declare-fun eqP ((Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP1 ((Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP2 ((Poly Int) (Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP3 ((Poly Int) (Poly Int) (Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP4 ((Poly Int) (Poly Int) (Poly Int) (Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun out1 () Int)
+(declare-fun out0 () Int)
+(declare-fun in21 () Int)
+(declare-fun in20 () Int)
+(declare-fun in11 () Int)
+(declare-fun in10 () Int)
+(declare-fun in01 () Int)
+(declare-fun in00 () Int)
+(declare-fun ff.addr_1 () Int)
+(declare-fun ff.addq_1 () Int)
+(declare-fun c_1 () Int)
+(declare-fun ff.mulr_1 () Int)
+(declare-fun ff.mulq_1 () Int)
+(declare-fun b_1 () Int)
+(declare-fun a_1 () Int)
+(declare-fun ff.addr_0 () Int)
+(declare-fun ff.addq_0 () Int)
+(declare-fun c_0 () Int)
+(declare-fun ff.mulr_0 () Int)
+(declare-fun ff.mulq_0 () Int)
+(declare-fun b_0 () Int)
+(declare-fun a_0 () Int)
+; native part
+(assert (>= out1 0)) ; native 0
+(assert (< out1 43919445343830683577159856201368791907095106593946579252785688310981123143863)) ; native 1
+(assert (>= out0 0)) ; native 2
+(assert (< out0 43919445343830683577159856201368791907095106593946579252785688310981123143863)) ; native 3
+(assert (>= in21 0)) ; native 4
+(assert (< in21 43919445343830683577159856201368791907095106593946579252785688310981123143863)) ; native 5
+(assert (>= in20 0)) ; native 6
+(assert (< in20 43919445343830683577159856201368791907095106593946579252785688310981123143863)) ; native 7
+(assert (>= in11 0)) ; native 8
+(assert (< in11 43919445343830683577159856201368791907095106593946579252785688310981123143863)) ; native 9
+(assert (>= in10 0)) ; native 10
+(assert (< in10 43919445343830683577159856201368791907095106593946579252785688310981123143863)) ; native 11
+(assert (>= in01 0)) ; native 12
+(assert (< in01 43919445343830683577159856201368791907095106593946579252785688310981123143863)) ; native 13
+(assert (>= in00 0)) ; native 14
+(assert (< in00 43919445343830683577159856201368791907095106593946579252785688310981123143863)) ; native 15
+(assert (>= ff.addr_1 0)) ; native 16
+(assert (< ff.addr_1 43919445343830683577159856201368791907095106593946579252785688310981123143863)) ; native 17
+(assert (>= ff.addq_1 0)) ; native 18
+(assert (< ff.addq_1 43919445343830683577159856201368791907095106593946579252785688310981123143863)) ; native 19
+(assert (>= c_1 0)) ; native 20
+(assert (< c_1 43919445343830683577159856201368791907095106593946579252785688310981123143863)) ; native 21
+(assert (>= ff.mulr_1 0)) ; native 22
+(assert (< ff.mulr_1 43919445343830683577159856201368791907095106593946579252785688310981123143863)) ; native 23
+(assert (>= ff.mulq_1 0)) ; native 24
+(assert (< ff.mulq_1 43919445343830683577159856201368791907095106593946579252785688310981123143863)) ; native 25
+(assert (>= b_1 0)) ; native 26
+(assert (< b_1 43919445343830683577159856201368791907095106593946579252785688310981123143863)) ; native 27
+(assert (>= a_1 0)) ; native 28
+(assert (< a_1 43919445343830683577159856201368791907095106593946579252785688310981123143863)) ; native 29
+(assert (>= ff.addr_0 0)) ; native 30
+(assert (< ff.addr_0 43919445343830683577159856201368791907095106593946579252785688310981123143863)) ; native 31
+(assert (>= ff.addq_0 0)) ; native 32
+(assert (< ff.addq_0 43919445343830683577159856201368791907095106593946579252785688310981123143863)) ; native 33
+(assert (>= c_0 0)) ; native 34
+(assert (< c_0 43919445343830683577159856201368791907095106593946579252785688310981123143863)) ; native 35
+(assert (>= ff.mulr_0 0)) ; native 36
+(assert (< ff.mulr_0 43919445343830683577159856201368791907095106593946579252785688310981123143863)) ; native 37
+(assert (>= ff.mulq_0 0)) ; native 38
+(assert (< ff.mulq_0 43919445343830683577159856201368791907095106593946579252785688310981123143863)) ; native 39
+(assert (>= b_0 0)) ; native 40
+(assert (< b_0 43919445343830683577159856201368791907095106593946579252785688310981123143863)) ; native 41
+(assert (>= a_0 0)) ; native 42
+(assert (< a_0 43919445343830683577159856201368791907095106593946579252785688310981123143863)) ; native 43
+(assert (< ff.addq_0 3564220999)) ; native 44
+(assert (>= ff.addq_0 0)) ; native 45
+(assert (< ff.addr_0 3564220999)) ; native 46
+(assert (>= ff.addr_0 0)) ; native 47
+(assert (< ff.mulq_0 3564220999)) ; native 48
+(assert (>= ff.mulq_0 0)) ; native 49
+(assert (< ff.mulr_0 3564220999)) ; native 50
+(assert (>= ff.mulr_0 0)) ; native 51
+(assert (= (mod (- a_0 in00) 43919445343830683577159856201368791907095106593946579252785688310981123143863) 0)) ; native 52
+(assert (< a_0 3564220999)) ; native 53
+(assert (>= a_0 0)) ; native 54
+(assert (= (mod (- b_0 in10) 43919445343830683577159856201368791907095106593946579252785688310981123143863) 0)) ; native 55
+(assert (< b_0 3564220999)) ; native 56
+(assert (>= b_0 0)) ; native 57
+(assert (let ((a!1 (mod (- (* a_0 b_0) (+ (* ff.mulq_0 3564220999) ff.mulr_0)) 43919445343830683577159856201368791907095106593946579252785688310981123143863))) (= a!1 0))) ; native 58
+(assert (= (mod (- c_0 in20) 43919445343830683577159856201368791907095106593946579252785688310981123143863) 0)) ; native 59
+(assert (< c_0 3564220999)) ; native 60
+(assert (>= c_0 0)) ; native 61
+(assert (let ((a!1 (mod (- (+ ff.mulr_0 c_0) (+ (* ff.addq_0 3564220999) ff.addr_0)) 43919445343830683577159856201368791907095106593946579252785688310981123143863))) (= a!1 0))) ; native 62
+(assert (= (mod (- out0 ff.addr_0) 43919445343830683577159856201368791907095106593946579252785688310981123143863) 0)) ; native 63
+(assert (< ff.addq_1 3564220999)) ; native 64
+(assert (>= ff.addq_1 0)) ; native 65
+(assert (< ff.addr_1 3564220999)) ; native 66
+(assert (>= ff.addr_1 0)) ; native 67
+(assert (< ff.mulq_1 3564220999)) ; native 68
+(assert (>= ff.mulq_1 0)) ; native 69
+(assert (< ff.mulr_1 3564220999)) ; native 70
+(assert (>= ff.mulr_1 0)) ; native 71
+(assert (= (mod (- a_1 in01) 43919445343830683577159856201368791907095106593946579252785688310981123143863) 0)) ; native 72
+(assert (< a_1 3564220999)) ; native 73
+(assert (>= a_1 0)) ; native 74
+(assert (= (mod (- b_1 in11) 43919445343830683577159856201368791907095106593946579252785688310981123143863) 0)) ; native 75
+(assert (< b_1 3564220999)) ; native 76
+(assert (>= b_1 0)) ; native 77
+(assert (let ((a!1 (mod (- (* a_1 b_1) (+ (* ff.mulq_1 3564220999) ff.mulr_1)) 43919445343830683577159856201368791907095106593946579252785688310981123143863))) (= a!1 0))) ; native 78
+(assert (= (mod (- c_1 in21) 43919445343830683577159856201368791907095106593946579252785688310981123143863) 0)) ; native 79
+(assert (< c_1 3564220999)) ; native 80
+(assert (>= c_1 0)) ; native 81
+(assert (let ((a!1 (mod (- (+ ff.mulr_1 c_1) (+ (* ff.addq_1 3564220999) ff.addr_1)) 43919445343830683577159856201368791907095106593946579252785688310981123143863))) (= a!1 0))) ; native 82
+(assert (= (mod (- out1 ff.addr_1) 43919445343830683577159856201368791907095106593946579252785688310981123143863) 0)) ; native 83
+(assert (= (mod (- in00 in01) 43919445343830683577159856201368791907095106593946579252785688310981123143863) 0)) ; native 84
+(assert (= (mod (- in10 in11) 43919445343830683577159856201368791907095106593946579252785688310981123143863) 0)) ; native 85
+(assert (= (mod (- in20 in21) 43919445343830683577159856201368791907095106593946579252785688310981123143863) 0)) ; native 86
+(assert (not (= (mod (- out0 out1) 43919445343830683577159856201368791907095106593946579252785688310981123143863) 0))) ; native 87
+; algebraic part
+(assert (not (eqmodP1 (PConst out0) (PConst out1) (PConst 43919445343830683577159856201368791907095106593946579252785688310981123143863)))) ; poly 87
+(check-sat)
+(exit)

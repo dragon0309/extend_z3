@@ -1,0 +1,51 @@
+; smt2-translate --mode eq=native,mod=native,disj=native,neg=both (eq=native,mod=native,disj=native,neg=both)
+; source: work/multimod_cav25/qf_nia/montgomery/sp/redc_redc_3bits_value_nia.smt2
+; conjuncts per class (total / with a copy / kept native / kept as copy): eq 5/5/5/0 mod 3/3/3/0 disj 0/0/0/0 neg 1/1/1/1 other 8/0/8/0; selectors 0
+(set-info :smt-lib-version 2.6)
+(set-logic ALL)
+(set-info :status unsat)
+(declare-datatype Poly
+  (par (T)
+    ((PConst (const_c T))
+     (PVar   (var_name String))
+     (PNeg   (neg_p (Poly T)))
+     (PAdd   (add_l (Poly T)) (add_r (Poly T)))
+     (PSub   (sub_l (Poly T)) (sub_r (Poly T)))
+     (PMul   (mul_l (Poly T)) (mul_r (Poly T)))
+     (PPow   (pow_base (Poly T)) (pow_k Int)))))
+(declare-fun eqP ((Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP1 ((Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP2 ((Poly Int) (Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP3 ((Poly Int) (Poly Int) (Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP4 ((Poly Int) (Poly Int) (Poly Int) (Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun nia_r_0 () Int)
+(declare-fun in () Int)
+(declare-fun redc_m () Int)
+(declare-fun nia_q_0 () Int)
+(declare-fun nia_r_1 () Int)
+(declare-fun nia_r_2 () Int)
+(declare-fun redc_tp () Int)
+(declare-fun redc_out () Int)
+(declare-fun out () Int)
+; native part
+(assert (>= nia_r_0 0)) ; native 0
+(assert (< nia_r_0 8)) ; native 1
+(assert (let ((a!1 (mod (- (+ in (* redc_m 7)) nia_r_0) 8))) (= a!1 0))) ; native 2
+(assert (= (- (+ in (* redc_m 7)) nia_r_0) (* nia_q_0 8))) ; native 3
+(assert (>= nia_r_1 0)) ; native 4
+(assert (< nia_r_1 8)) ; native 5
+(assert (= (mod (- in nia_r_1) 8) 0)) ; native 6
+(assert (>= nia_r_2 0)) ; native 7
+(assert (< nia_r_2 8)) ; native 8
+(assert (= (mod (- (* nia_r_1 1) nia_r_2) 8) 0)) ; native 9
+(assert (>= in 0)) ; native 10
+(assert (< in 56)) ; native 11
+(assert (= redc_m nia_r_2)) ; native 12
+(assert (= redc_tp nia_q_0)) ; native 13
+(assert (= redc_out (ite (>= redc_tp 7) (- redc_tp 7) redc_tp))) ; native 14
+(assert (= out redc_out)) ; native 15
+(assert (let ((a!1 (= (mod (- out (* in 1)) 7) 0))) (not a!1))) ; native 16
+; algebraic part
+(assert (not (eqmodP1 (PConst out) (PMul (PConst in) (PConst 1)) (PConst 7)))) ; poly 16
+(check-sat)
+(exit)

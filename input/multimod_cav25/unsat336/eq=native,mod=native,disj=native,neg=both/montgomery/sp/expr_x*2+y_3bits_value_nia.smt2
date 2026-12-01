@@ -1,0 +1,98 @@
+; smt2-translate --mode eq=native,mod=native,disj=native,neg=both (eq=native,mod=native,disj=native,neg=both)
+; source: work/multimod_cav25/qf_nia/montgomery/sp/expr_x*2+y_3bits_value_nia.smt2
+; conjuncts per class (total / with a copy / kept native / kept as copy): eq 15/15/15/0 mod 9/9/9/0 disj 0/0/0/0 neg 1/1/1/1 other 22/0/22/0; selectors 0
+(set-info :smt-lib-version 2.6)
+(set-logic ALL)
+(set-info :status unsat)
+(declare-datatype Poly
+  (par (T)
+    ((PConst (const_c T))
+     (PVar   (var_name String))
+     (PNeg   (neg_p (Poly T)))
+     (PAdd   (add_l (Poly T)) (add_r (Poly T)))
+     (PSub   (sub_l (Poly T)) (sub_r (Poly T)))
+     (PMul   (mul_l (Poly T)) (mul_r (Poly T)))
+     (PPow   (pow_base (Poly T)) (pow_k Int)))))
+(declare-fun eqP ((Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP1 ((Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP2 ((Poly Int) (Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP3 ((Poly Int) (Poly Int) (Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP4 ((Poly Int) (Poly Int) (Poly Int) (Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun nia_r_0 () Int)
+(declare-fun add () Int)
+(declare-fun from_m_redc_m () Int)
+(declare-fun nia_q_0 () Int)
+(declare-fun nia_r_1 () Int)
+(declare-fun nia_r_2 () Int)
+(declare-fun nia_r_3 () Int)
+(declare-fun x () Int)
+(declare-fun x_into_m_redc_m () Int)
+(declare-fun nia_q_3 () Int)
+(declare-fun nia_r_4 () Int)
+(declare-fun nia_r_5 () Int)
+(declare-fun nia_r_6 () Int)
+(declare-fun y () Int)
+(declare-fun y_into_m_redc_m () Int)
+(declare-fun nia_q_6 () Int)
+(declare-fun nia_r_7 () Int)
+(declare-fun nia_r_8 () Int)
+(declare-fun y_into_m_redc_tp () Int)
+(declare-fun y_into_m_redc_out () Int)
+(declare-fun x_into_m_redc_tp () Int)
+(declare-fun x_into_m_redc_out () Int)
+(declare-fun scale () Int)
+(declare-fun from_m_redc_tp () Int)
+(declare-fun from_m_redc_out () Int)
+(declare-fun out () Int)
+; native part
+(assert (>= nia_r_0 0)) ; native 0
+(assert (< nia_r_0 8)) ; native 1
+(assert (let ((a!1 (mod (- (+ add (* from_m_redc_m 7)) nia_r_0) 8))) (= a!1 0))) ; native 2
+(assert (= (- (+ add (* from_m_redc_m 7)) nia_r_0) (* nia_q_0 8))) ; native 3
+(assert (>= nia_r_1 0)) ; native 4
+(assert (< nia_r_1 8)) ; native 5
+(assert (= (mod (- add nia_r_1) 8) 0)) ; native 6
+(assert (>= nia_r_2 0)) ; native 7
+(assert (< nia_r_2 8)) ; native 8
+(assert (= (mod (- (* nia_r_1 1) nia_r_2) 8) 0)) ; native 9
+(assert (>= nia_r_3 0)) ; native 10
+(assert (< nia_r_3 8)) ; native 11
+(assert (let ((a!1 (mod (- (+ (* x 1) (* x_into_m_redc_m 7)) nia_r_3) 8))) (= a!1 0))) ; native 12
+(assert (= (- (+ (* x 1) (* x_into_m_redc_m 7)) nia_r_3) (* nia_q_3 8))) ; native 13
+(assert (>= nia_r_4 0)) ; native 14
+(assert (< nia_r_4 8)) ; native 15
+(assert (= (mod (- (* x 1) nia_r_4) 8) 0)) ; native 16
+(assert (>= nia_r_5 0)) ; native 17
+(assert (< nia_r_5 8)) ; native 18
+(assert (= (mod (- (* nia_r_4 1) nia_r_5) 8) 0)) ; native 19
+(assert (>= nia_r_6 0)) ; native 20
+(assert (< nia_r_6 8)) ; native 21
+(assert (let ((a!1 (mod (- (+ (* y 1) (* y_into_m_redc_m 7)) nia_r_6) 8))) (= a!1 0))) ; native 22
+(assert (= (- (+ (* y 1) (* y_into_m_redc_m 7)) nia_r_6) (* nia_q_6 8))) ; native 23
+(assert (>= nia_r_7 0)) ; native 24
+(assert (< nia_r_7 8)) ; native 25
+(assert (= (mod (- (* y 1) nia_r_7) 8) 0)) ; native 26
+(assert (>= nia_r_8 0)) ; native 27
+(assert (< nia_r_8 8)) ; native 28
+(assert (= (mod (- (* nia_r_7 1) nia_r_8) 8) 0)) ; native 29
+(assert (>= y 0)) ; native 30
+(assert (< y 7)) ; native 31
+(assert (= y_into_m_redc_m nia_r_8)) ; native 32
+(assert (= y_into_m_redc_tp nia_q_6)) ; native 33
+(assert (= y_into_m_redc_out (ite (>= y_into_m_redc_tp 7) (- y_into_m_redc_tp 7) y_into_m_redc_tp))) ; native 34
+(assert (>= x 0)) ; native 35
+(assert (< x 7)) ; native 36
+(assert (= x_into_m_redc_m nia_r_5)) ; native 37
+(assert (= x_into_m_redc_tp nia_q_3)) ; native 38
+(assert (= x_into_m_redc_out (ite (>= x_into_m_redc_tp 7) (- x_into_m_redc_tp 7) x_into_m_redc_tp))) ; native 39
+(assert (= scale (* x_into_m_redc_out 2))) ; native 40
+(assert (= add (+ scale y_into_m_redc_out))) ; native 41
+(assert (= from_m_redc_m nia_r_2)) ; native 42
+(assert (= from_m_redc_tp nia_q_0)) ; native 43
+(assert (= from_m_redc_out (ite (>= from_m_redc_tp 7) (- from_m_redc_tp 7) from_m_redc_tp))) ; native 44
+(assert (= out from_m_redc_out)) ; native 45
+(assert (let ((a!1 (mod (- out (+ (* x 2) y)) 7))) (not (= a!1 0)))) ; native 46
+; algebraic part
+(assert (let ((a!1 (eqmodP1 (PConst out) (PAdd (PMul (PConst x) (PConst 2)) (PConst y)) (PConst 7)))) (not a!1))) ; poly 46
+(check-sat)
+(exit)

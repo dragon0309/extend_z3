@@ -1,0 +1,82 @@
+; smt2-translate --mode eq=both,mod=poly,disj=native,neg=both (eq=both,mod=poly,disj=native,neg=both)
+; source: work/multimod_cav25/qf_nia/mp_field/o1js_cor/o1js_adder/01js_3_2.smt2
+; conjuncts per class (total / with a copy / kept native / kept as copy): eq 0/0/0/0 mod 2/2/0/2 disj 9/9/9/0 neg 1/1/1/1 other 24/0/24/0; selectors 0
+(set-info :smt-lib-version 2.6)
+(set-logic ALL)
+(set-info :status unsat)
+(declare-datatype Poly
+  (par (T)
+    ((PConst (const_c T))
+     (PVar   (var_name String))
+     (PNeg   (neg_p (Poly T)))
+     (PAdd   (add_l (Poly T)) (add_r (Poly T)))
+     (PSub   (sub_l (Poly T)) (sub_r (Poly T)))
+     (PMul   (mul_l (Poly T)) (mul_r (Poly T)))
+     (PPow   (pow_base (Poly T)) (pow_k Int)))))
+(declare-fun eqP ((Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP1 ((Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP2 ((Poly Int) (Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP3 ((Poly Int) (Poly Int) (Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP4 ((Poly Int) (Poly Int) (Poly Int) (Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun in_s0 () Int)
+(declare-fun in_s1 () Int)
+(declare-fun in_s2 () Int)
+(declare-fun c0 () Int)
+(declare-fun c1 () Int)
+(declare-fun c2 () Int)
+(declare-fun q0 () Int)
+(declare-fun q1 () Int)
+(declare-fun q2 () Int)
+(declare-fun r0 () Int)
+(declare-fun r1 () Int)
+(declare-fun r2 () Int)
+(declare-fun in_x0.0 () Int)
+(declare-fun in_x0.1 () Int)
+(declare-fun in_x0.2 () Int)
+(declare-fun in_x1.0 () Int)
+(declare-fun in_x1.1 () Int)
+(declare-fun in_x1.2 () Int)
+(declare-fun in_x2.0 () Int)
+(declare-fun in_x2.1 () Int)
+(declare-fun in_x2.2 () Int)
+; native part
+(assert (or (= in_s0 (- 1)) (= in_s0 1))) ; native 0
+(assert (or (= in_s1 (- 1)) (= in_s1 1))) ; native 1
+(assert (or (= in_s2 (- 1)) (= in_s2 1))) ; native 2
+(assert (or (= c0 (- 1)) (= c0 0) (= c0 1))) ; native 3
+(assert (or (= c1 (- 1)) (= c1 0) (= c1 1))) ; native 4
+(assert (or (= c2 (- 1)) (= c2 0) (= c2 1))) ; native 5
+(assert (or (= q0 0) (= q0 in_s0))) ; native 6
+(assert (or (= q1 0) (= q1 in_s1))) ; native 7
+(assert (or (= q2 0) (= q2 in_s2))) ; native 8
+(assert (>= r0 0)) ; native 9
+(assert (< r0 309485009821345068724781055)) ; native 10
+(assert (>= r1 0)) ; native 11
+(assert (< r1 309485009821345068724781055)) ; native 12
+(assert (>= r2 0)) ; native 13
+(assert (< r2 309485009821345068724781055)) ; native 14
+(assert (>= in_x0.0 0)) ; native 15
+(assert (< in_x0.0 309485009821345068724781055)) ; native 16
+(assert (>= in_x0.1 0)) ; native 17
+(assert (< in_x0.1 309485009821345068724781055)) ; native 18
+(assert (>= in_x0.2 0)) ; native 19
+(assert (< in_x0.2 309485009821345068724781055)) ; native 20
+(assert (>= in_x1.0 0)) ; native 21
+(assert (< in_x1.0 309485009821345068724781055)) ; native 22
+(assert (>= in_x1.1 0)) ; native 23
+(assert (< in_x1.1 309485009821345068724781055)) ; native 24
+(assert (>= in_x1.2 0)) ; native 25
+(assert (< in_x1.2 309485009821345068724781055)) ; native 26
+(assert (>= in_x2.0 0)) ; native 27
+(assert (< in_x2.0 309485009821345068724781055)) ; native 28
+(assert (>= in_x2.1 0)) ; native 29
+(assert (< in_x2.1 309485009821345068724781055)) ; native 30
+(assert (>= in_x2.2 0)) ; native 31
+(assert (< in_x2.2 309485009821345068724781055)) ; native 32
+(assert (let ((a!1 (+ (* in_s0 (+ in_x0.0 (* 309485009821345068724781056 in_x0.1) (* 95780971304118053647396689196894323976171195136475136 in_x0.2))) (* in_s1 (+ in_x1.0 (* 309485009821345068724781056 in_x1.1) (* 95780971304118053647396689196894323976171195136475136 in_x1.2))) (* in_s2 (+ in_x2.0 (* 309485009821345068724781056 in_x2.1) (* 95780971304118053647396689196894323976171195136475136 in_x2.2)))))) (let ((a!2 (mod (- a!1 (+ r0 (* 309485009821345068724781056 r1) (* 95780971304118053647396689196894323976171195136475136 r2))) 25919054346216443422676750311676725758534304309821607274305151706837497331409))) (not (= a!2 0))))) ; native 35
+; algebraic part
+(assert (let ((a!1 (PMul (PConst in_s0) (PAdd (PConst in_x0.0) (PMul (PConst 309485009821345068724781056) (PConst in_x0.1))))) (a!2 (PMul (PConst in_s1) (PAdd (PConst in_x1.0) (PMul (PConst 309485009821345068724781056) (PConst in_x1.1))))) (a!3 (PMul (PConst in_s2) (PAdd (PConst in_x2.0) (PMul (PConst 309485009821345068724781056) (PConst in_x2.1))))) (a!4 (PMul (PNeg (PConst 24303460556453043484310010803329790766052785487789777)) (PAdd (PAdd (PConst q0) (PConst q1)) (PConst q2)))) (a!5 (PMul (PNeg (PConst 95780971304118053647396689196894323976171195136475136)) (PAdd (PAdd (PConst c0) (PConst c1)) (PConst c2))))) (let ((a!6 (PAdd (PAdd (PAdd (PAdd a!1 a!2) a!3) a!4) a!5))) (eqmodP1 (PAdd (PConst r0) (PMul (PConst 309485009821345068724781056) (PConst r1))) a!6 (PConst 25627131419012161453852508654105752825906546466908865140940902146335238715499))))) ; poly 33
+(assert (let ((a!1 (PAdd (PAdd (PMul (PConst in_s0) (PConst in_x0.2)) (PMul (PConst in_s1) (PConst in_x1.2))) (PMul (PConst in_s2) (PConst in_x2.2)))) (a!2 (PMul (PNeg (PConst 270607553810660374861887)) (PAdd (PAdd (PConst q0) (PConst q1)) (PConst q2))))) (let ((a!3 (PAdd (PAdd a!1 a!2) (PAdd (PAdd (PConst c0) (PConst c1)) (PConst c2))))) (eqmodP1 (PConst r2) a!3 (PConst 25627131419012161453852508654105752825906546466908865140940902146335238715499))))) ; poly 34
+(assert (let ((a!1 (PAdd (PAdd (PConst in_x0.0) (PMul (PConst 309485009821345068724781056) (PConst in_x0.1))) (PMul (PConst 95780971304118053647396689196894323976171195136475136) (PConst in_x0.2)))) (a!2 (PAdd (PAdd (PConst in_x1.0) (PMul (PConst 309485009821345068724781056) (PConst in_x1.1))) (PMul (PConst 95780971304118053647396689196894323976171195136475136) (PConst in_x1.2)))) (a!3 (PAdd (PAdd (PConst in_x2.0) (PMul (PConst 309485009821345068724781056) (PConst in_x2.1))) (PMul (PConst 95780971304118053647396689196894323976171195136475136) (PConst in_x2.2)))) (a!5 (PAdd (PAdd (PConst r0) (PMul (PConst 309485009821345068724781056) (PConst r1))) (PMul (PConst 95780971304118053647396689196894323976171195136475136) (PConst r2))))) (let ((a!4 (PAdd (PAdd (PMul (PConst in_s0) a!1) (PMul (PConst in_s1) a!2)) (PMul (PConst in_s2) a!3)))) (not (eqmodP1 a!4 a!5 (PConst 25919054346216443422676750311676725758534304309821607274305151706837497331409)))))) ; poly 35
+(check-sat)
+(exit)

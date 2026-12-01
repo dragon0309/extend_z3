@@ -1,0 +1,99 @@
+; smt2-translate --mode int (eq=native,mod=native,disj=native,neg=native)
+; source: work/multimod_cav25/qf_nia/bv_field/cor/naivemul_cor_32b_1l_4l_nia.smt2
+; conjuncts per class (total / with a copy / kept native / kept as copy): eq 0/0/0/0 mod 9/9/9/0 disj 0/0/0/0 neg 1/1/1/0 other 62/0/62/0; selectors 0
+(set-info :smt-lib-version 2.6)
+(set-logic QF_NIA)
+(set-info :status unknown)
+(declare-fun z_4 () Int)
+(declare-fun mul_carry_s3_carry () Int)
+(declare-fun z_3 () Int)
+(declare-fun mul_carry_s3_out () Int)
+(declare-fun z_2 () Int)
+(declare-fun mul_carry_s2_out () Int)
+(declare-fun z_1 () Int)
+(declare-fun mul_carry_s1_out () Int)
+(declare-fun z_0 () Int)
+(declare-fun mul_carry_s0_out () Int)
+(declare-fun mul_carry_s2_carry () Int)
+(declare-fun y_3 () Int)
+(declare-fun x_0 () Int)
+(declare-fun mul_carry_s1_carry () Int)
+(declare-fun y_2 () Int)
+(declare-fun mul_carry_s0_carry () Int)
+(declare-fun y_1 () Int)
+(declare-fun y_0 () Int)
+; native part
+(assert (>= z_4 0)) ; native 0
+(assert (< z_4 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 1
+(assert (>= mul_carry_s3_carry 0)) ; native 2
+(assert (< mul_carry_s3_carry 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 3
+(assert (>= z_3 0)) ; native 4
+(assert (< z_3 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 5
+(assert (>= mul_carry_s3_out 0)) ; native 6
+(assert (< mul_carry_s3_out 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 7
+(assert (>= z_2 0)) ; native 8
+(assert (< z_2 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 9
+(assert (>= mul_carry_s2_out 0)) ; native 10
+(assert (< mul_carry_s2_out 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 11
+(assert (>= z_1 0)) ; native 12
+(assert (< z_1 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 13
+(assert (>= mul_carry_s1_out 0)) ; native 14
+(assert (< mul_carry_s1_out 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 15
+(assert (>= z_0 0)) ; native 16
+(assert (< z_0 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 17
+(assert (>= mul_carry_s0_out 0)) ; native 18
+(assert (< mul_carry_s0_out 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 19
+(assert (>= mul_carry_s2_carry 0)) ; native 20
+(assert (< mul_carry_s2_carry 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 21
+(assert (>= y_3 0)) ; native 22
+(assert (< y_3 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 23
+(assert (>= x_0 0)) ; native 24
+(assert (< x_0 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 25
+(assert (>= mul_carry_s1_carry 0)) ; native 26
+(assert (< mul_carry_s1_carry 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 27
+(assert (>= y_2 0)) ; native 28
+(assert (< y_2 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 29
+(assert (>= mul_carry_s0_carry 0)) ; native 30
+(assert (< mul_carry_s0_carry 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 31
+(assert (>= y_1 0)) ; native 32
+(assert (< y_1 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 33
+(assert (>= y_0 0)) ; native 34
+(assert (< y_0 21888242871839275222246405745257275088548364400416034343698204186575808495617)) ; native 35
+(assert (< x_0 4294967296)) ; native 36
+(assert (>= x_0 0)) ; native 37
+(assert (< y_0 4294967296)) ; native 38
+(assert (>= y_0 0)) ; native 39
+(assert (< y_1 4294967296)) ; native 40
+(assert (>= y_1 0)) ; native 41
+(assert (< y_2 4294967296)) ; native 42
+(assert (>= y_2 0)) ; native 43
+(assert (< y_3 4294967296)) ; native 44
+(assert (>= y_3 0)) ; native 45
+(assert (< mul_carry_s0_out 4294967296)) ; native 46
+(assert (>= mul_carry_s0_out 0)) ; native 47
+(assert (< mul_carry_s0_carry 4294967296)) ; native 48
+(assert (>= mul_carry_s0_carry 0)) ; native 49
+(assert (let ((a!1 (mod (- (+ (* mul_carry_s0_carry 4294967296) mul_carry_s0_out) (+ 0 (* x_0 y_0) 0 0 0 0)) 21888242871839275222246405745257275088548364400416034343698204186575808495617))) (= a!1 0))) ; native 50
+(assert (< mul_carry_s1_out 4294967296)) ; native 51
+(assert (>= mul_carry_s1_out 0)) ; native 52
+(assert (< mul_carry_s1_carry 4294967296)) ; native 53
+(assert (>= mul_carry_s1_carry 0)) ; native 54
+(assert (let ((a!1 (mod (- (+ (* mul_carry_s1_carry 4294967296) mul_carry_s1_out) (+ 0 (* x_0 y_1) 0 0 mul_carry_s0_carry)) 21888242871839275222246405745257275088548364400416034343698204186575808495617))) (= a!1 0))) ; native 55
+(assert (< mul_carry_s2_out 4294967296)) ; native 56
+(assert (>= mul_carry_s2_out 0)) ; native 57
+(assert (< mul_carry_s2_carry 4294967296)) ; native 58
+(assert (>= mul_carry_s2_carry 0)) ; native 59
+(assert (let ((a!1 (mod (- (+ (* mul_carry_s2_carry 4294967296) mul_carry_s2_out) (+ 0 (* x_0 y_2) 0 mul_carry_s1_carry)) 21888242871839275222246405745257275088548364400416034343698204186575808495617))) (= a!1 0))) ; native 60
+(assert (< mul_carry_s3_out 4294967296)) ; native 61
+(assert (>= mul_carry_s3_out 0)) ; native 62
+(assert (< mul_carry_s3_carry 4294967296)) ; native 63
+(assert (>= mul_carry_s3_carry 0)) ; native 64
+(assert (let ((a!1 (mod (- (+ (* mul_carry_s3_carry 4294967296) mul_carry_s3_out) (+ 0 (* x_0 y_3) mul_carry_s2_carry)) 21888242871839275222246405745257275088548364400416034343698204186575808495617))) (= a!1 0))) ; native 65
+(assert (= (mod (- mul_carry_s0_out z_0) 21888242871839275222246405745257275088548364400416034343698204186575808495617) 0)) ; native 66
+(assert (= (mod (- mul_carry_s1_out z_1) 21888242871839275222246405745257275088548364400416034343698204186575808495617) 0)) ; native 67
+(assert (= (mod (- mul_carry_s2_out z_2) 21888242871839275222246405745257275088548364400416034343698204186575808495617) 0)) ; native 68
+(assert (= (mod (- mul_carry_s3_out z_3) 21888242871839275222246405745257275088548364400416034343698204186575808495617) 0)) ; native 69
+(assert (= (mod (- mul_carry_s3_carry z_4) 21888242871839275222246405745257275088548364400416034343698204186575808495617) 0)) ; native 70
+(assert (let ((a!1 (= (* x_0 (+ (* y_0 1) (* y_1 4294967296) (* y_2 18446744073709551616) (* y_3 79228162514264337593543950336))) (+ (* z_0 1) (* z_1 4294967296) (* z_2 18446744073709551616) (* z_3 79228162514264337593543950336) (* z_4 340282366920938463463374607431768211456))))) (not a!1))) ; native 71
+(check-sat)
+(exit)

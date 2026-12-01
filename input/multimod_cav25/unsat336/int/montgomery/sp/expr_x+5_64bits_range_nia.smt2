@@ -1,0 +1,57 @@
+; smt2-translate --mode int (eq=native,mod=native,disj=native,neg=native)
+; source: work/multimod_cav25/qf_nia/montgomery/sp/expr_x+5_64bits_range_nia.smt2
+; conjuncts per class (total / with a copy / kept native / kept as copy): eq 10/10/10/0 mod 6/6/6/0 disj 0/0/0/0 neg 1/0/1/0 other 14/0/14/0; selectors 0
+(set-info :smt-lib-version 2.6)
+(set-logic QF_NIA)
+(set-info :status unsat)
+(declare-fun nia_r_0 () Int)
+(declare-fun shift () Int)
+(declare-fun from_m_redc_m () Int)
+(declare-fun nia_q_0 () Int)
+(declare-fun nia_r_1 () Int)
+(declare-fun nia_r_2 () Int)
+(declare-fun nia_r_3 () Int)
+(declare-fun x () Int)
+(declare-fun x_into_m_redc_m () Int)
+(declare-fun nia_q_3 () Int)
+(declare-fun nia_r_4 () Int)
+(declare-fun nia_r_5 () Int)
+(declare-fun x_into_m_redc_tp () Int)
+(declare-fun x_into_m_redc_out () Int)
+(declare-fun from_m_redc_tp () Int)
+(declare-fun from_m_redc_out () Int)
+(declare-fun out () Int)
+; native part
+(assert (>= nia_r_0 0)) ; native 0
+(assert (< nia_r_0 18446744073709551616)) ; native 1
+(assert (let ((a!1 (mod (- (+ shift (* from_m_redc_m 16665365161116198281)) nia_r_0) 18446744073709551616))) (= a!1 0))) ; native 2
+(assert (= (- (+ shift (* from_m_redc_m 16665365161116198281)) nia_r_0) (* nia_q_0 18446744073709551616))) ; native 3
+(assert (>= nia_r_1 0)) ; native 4
+(assert (< nia_r_1 18446744073709551616)) ; native 5
+(assert (= (mod (- shift nia_r_1) 18446744073709551616) 0)) ; native 6
+(assert (>= nia_r_2 0)) ; native 7
+(assert (< nia_r_2 18446744073709551616)) ; native 8
+(assert (= (mod (- (* nia_r_1 5061578420178542407) nia_r_2) 18446744073709551616) 0)) ; native 9
+(assert (>= nia_r_3 0)) ; native 10
+(assert (< nia_r_3 18446744073709551616)) ; native 11
+(assert (let ((a!1 (mod (- (+ (* x 10486058040247411932) (* x_into_m_redc_m 16665365161116198281)) nia_r_3) 18446744073709551616))) (= a!1 0))) ; native 12
+(assert (= (- (+ (* x 10486058040247411932) (* x_into_m_redc_m 16665365161116198281)) nia_r_3) (* nia_q_3 18446744073709551616))) ; native 13
+(assert (>= nia_r_4 0)) ; native 14
+(assert (< nia_r_4 18446744073709551616)) ; native 15
+(assert (= (mod (- (* x 10486058040247411932) nia_r_4) 18446744073709551616) 0)) ; native 16
+(assert (>= nia_r_5 0)) ; native 17
+(assert (< nia_r_5 18446744073709551616)) ; native 18
+(assert (= (mod (- (* nia_r_4 5061578420178542407) nia_r_5) 18446744073709551616) 0)) ; native 19
+(assert (>= x 0)) ; native 20
+(assert (< x 16665365161116198281)) ; native 21
+(assert (= x_into_m_redc_m nia_r_5)) ; native 22
+(assert (= x_into_m_redc_tp nia_q_3)) ; native 23
+(assert (= x_into_m_redc_out (ite (>= x_into_m_redc_tp 16665365161116198281) (- x_into_m_redc_tp 16665365161116198281) x_into_m_redc_tp))) ; native 24
+(assert (= shift (+ x_into_m_redc_out 8906894562966766675))) ; native 25
+(assert (= from_m_redc_m nia_r_2)) ; native 26
+(assert (= from_m_redc_tp nia_q_0)) ; native 27
+(assert (= from_m_redc_out (ite (>= from_m_redc_tp 16665365161116198281) (- from_m_redc_tp 16665365161116198281) from_m_redc_tp))) ; native 28
+(assert (= out from_m_redc_out)) ; native 29
+(assert (not (and (>= out 0) (< out 16665365161116198281)))) ; native 30
+(check-sat)
+(exit)

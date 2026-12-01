@@ -1,0 +1,80 @@
+; smt2-translate --mode eq=poly,mod=poly,disj=native,neg=poly (eq=poly,mod=poly,disj=native,neg=poly)
+; source: work/multimod_cav25/qf_nia/montgomery/sp/expr_x+5_64bits_value_nia.smt2
+; conjuncts per class (total / with a copy / kept native / kept as copy): eq 10/10/0/10 mod 6/6/0/6 disj 0/0/0/0 neg 1/1/0/1 other 14/0/14/0; selectors 2
+(set-info :smt-lib-version 2.6)
+(set-logic ALL)
+(set-info :status unsat)
+(declare-datatype Poly
+  (par (T)
+    ((PConst (const_c T))
+     (PVar   (var_name String))
+     (PNeg   (neg_p (Poly T)))
+     (PAdd   (add_l (Poly T)) (add_r (Poly T)))
+     (PSub   (sub_l (Poly T)) (sub_r (Poly T)))
+     (PMul   (mul_l (Poly T)) (mul_r (Poly T)))
+     (PPow   (pow_base (Poly T)) (pow_k Int)))))
+(declare-fun eqP ((Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP1 ((Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP2 ((Poly Int) (Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP3 ((Poly Int) (Poly Int) (Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun eqmodP4 ((Poly Int) (Poly Int) (Poly Int) (Poly Int) (Poly Int) (Poly Int)) Bool)
+(declare-fun nia_r_0 () Int)
+(declare-fun shift () Int)
+(declare-fun from_m_redc_m () Int)
+(declare-fun nia_q_0 () Int)
+(declare-fun nia_r_1 () Int)
+(declare-fun nia_r_2 () Int)
+(declare-fun nia_r_3 () Int)
+(declare-fun x () Int)
+(declare-fun x_into_m_redc_m () Int)
+(declare-fun nia_q_3 () Int)
+(declare-fun nia_r_4 () Int)
+(declare-fun nia_r_5 () Int)
+(declare-fun x_into_m_redc_tp () Int)
+(declare-fun x_into_m_redc_out () Int)
+(declare-fun from_m_redc_tp () Int)
+(declare-fun from_m_redc_out () Int)
+(declare-fun out () Int)
+(declare-fun sel_1 () Int)
+(declare-fun sel_2 () Int)
+; native part
+(assert (>= nia_r_0 0)) ; native 0
+(assert (< nia_r_0 18446744073709551616)) ; native 1
+(assert (>= nia_r_1 0)) ; native 4
+(assert (< nia_r_1 18446744073709551616)) ; native 5
+(assert (>= nia_r_2 0)) ; native 7
+(assert (< nia_r_2 18446744073709551616)) ; native 8
+(assert (>= nia_r_3 0)) ; native 10
+(assert (< nia_r_3 18446744073709551616)) ; native 11
+(assert (>= nia_r_4 0)) ; native 14
+(assert (< nia_r_4 18446744073709551616)) ; native 15
+(assert (>= nia_r_5 0)) ; native 17
+(assert (< nia_r_5 18446744073709551616)) ; native 18
+(assert (>= x 0)) ; native 20
+(assert (< x 16665365161116198281)) ; native 21
+; selector definitions
+(assert (= sel_1 (ite (>= x_into_m_redc_tp 16665365161116198281) 1 0))) ; def sel_1
+(assert (= sel_2 (ite (>= from_m_redc_tp 16665365161116198281) 1 0))) ; def sel_2
+; algebraic part
+(assert (eqmodP1 (PAdd (PConst shift) (PMul (PConst from_m_redc_m) (PConst 16665365161116198281))) (PConst nia_r_0) (PConst 18446744073709551616))) ; poly 2
+(assert (let ((a!1 (PSub (PAdd (PConst shift) (PMul (PConst from_m_redc_m) (PConst 16665365161116198281))) (PConst nia_r_0)))) (eqP a!1 (PMul (PConst nia_q_0) (PConst 18446744073709551616))))) ; poly 3
+(assert (eqmodP1 (PConst shift) (PConst nia_r_1) (PConst 18446744073709551616))) ; poly 6
+(assert (eqmodP1 (PMul (PConst nia_r_1) (PConst 5061578420178542407)) (PConst nia_r_2) (PConst 18446744073709551616))) ; poly 9
+(assert (eqmodP1 (PAdd (PMul (PConst x) (PConst 10486058040247411932)) (PMul (PConst x_into_m_redc_m) (PConst 16665365161116198281))) (PConst nia_r_3) (PConst 18446744073709551616))) ; poly 12
+(assert (let ((a!1 (PSub (PAdd (PMul (PConst x) (PConst 10486058040247411932)) (PMul (PConst x_into_m_redc_m) (PConst 16665365161116198281))) (PConst nia_r_3)))) (eqP a!1 (PMul (PConst nia_q_3) (PConst 18446744073709551616))))) ; poly 13
+(assert (eqmodP1 (PMul (PConst x) (PConst 10486058040247411932)) (PConst nia_r_4) (PConst 18446744073709551616))) ; poly 16
+(assert (eqmodP1 (PMul (PConst nia_r_4) (PConst 5061578420178542407)) (PConst nia_r_5) (PConst 18446744073709551616))) ; poly 19
+(assert (eqP (PConst x_into_m_redc_m) (PConst nia_r_5))) ; poly 22
+(assert (eqP (PConst x_into_m_redc_tp) (PConst nia_q_3))) ; poly 23
+(assert (let ((a!1 (PAdd (PMul (PConst sel_1) (PSub (PConst x_into_m_redc_tp) (PConst 16665365161116198281))) (PMul (PSub (PConst 1) (PConst sel_1)) (PConst x_into_m_redc_tp))))) (eqP (PConst x_into_m_redc_out) a!1))) ; poly 24
+(assert (eqP (PConst shift) (PAdd (PConst x_into_m_redc_out) (PConst 8906894562966766675)))) ; poly 25
+(assert (eqP (PConst from_m_redc_m) (PConst nia_r_2))) ; poly 26
+(assert (eqP (PConst from_m_redc_tp) (PConst nia_q_0))) ; poly 27
+(assert (let ((a!1 (PAdd (PMul (PConst sel_2) (PSub (PConst from_m_redc_tp) (PConst 16665365161116198281))) (PMul (PSub (PConst 1) (PConst sel_2)) (PConst from_m_redc_tp))))) (eqP (PConst from_m_redc_out) a!1))) ; poly 28
+(assert (eqP (PConst out) (PConst from_m_redc_out))) ; poly 29
+(assert (not (eqmodP1 (PConst out) (PAdd (PConst x) (PConst 5)) (PConst 16665365161116198281)))) ; poly 30
+; selector facts
+(assert (eqP (PMul (PConst sel_1) (PSub (PConst sel_1) (PConst 1))) (PConst 0))) ; selfact sel_1
+(assert (eqP (PMul (PConst sel_2) (PSub (PConst sel_2) (PConst 1))) (PConst 0))) ; selfact sel_2
+(check-sat)
+(exit)

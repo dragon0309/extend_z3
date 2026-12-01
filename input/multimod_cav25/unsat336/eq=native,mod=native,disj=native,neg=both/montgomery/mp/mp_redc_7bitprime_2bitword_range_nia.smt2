@@ -1,0 +1,432 @@
+; smt2-translate --mode eq=native,mod=native,disj=native,neg=both (eq=native,mod=native,disj=native,neg=both)
+; source: work/multimod_cav25/qf_nia/montgomery/mp/mp_redc_7bitprime_2bitword_range_nia.smt2
+; conjuncts per class (total / with a copy / kept native / kept as copy): eq 71/71/71/0 mod 60/60/60/0 disj 0/0/0/0 neg 1/0/1/0 other 148/0/148/0; selectors 0
+(set-info :smt-lib-version 2.6)
+(set-logic QF_NIA)
+(set-info :status unsat)
+(declare-fun nia_r_0 () Int)
+(declare-fun redc_t2_3 () Int)
+(declare-fun redc_m3 () Int)
+(declare-fun nia_q_0 () Int)
+(declare-fun nia_r_1 () Int)
+(declare-fun redc_t2_4 () Int)
+(declare-fun nia_q_1 () Int)
+(declare-fun nia_r_2 () Int)
+(declare-fun redc_t2_5 () Int)
+(declare-fun nia_q_2 () Int)
+(declare-fun nia_r_3 () Int)
+(declare-fun redc_t2_6 () Int)
+(declare-fun nia_q_3 () Int)
+(declare-fun nia_r_4 () Int)
+(declare-fun redc_t2_7 () Int)
+(declare-fun nia_q_4 () Int)
+(declare-fun nia_r_5 () Int)
+(declare-fun redc_t2_8 () Int)
+(declare-fun nia_r_6 () Int)
+(declare-fun nia_r_7 () Int)
+(declare-fun nia_r_8 () Int)
+(declare-fun nia_r_9 () Int)
+(declare-fun nia_r_10 () Int)
+(declare-fun nia_r_11 () Int)
+(declare-fun nia_r_12 () Int)
+(declare-fun redc_t1_2 () Int)
+(declare-fun redc_m2 () Int)
+(declare-fun nia_q_12 () Int)
+(declare-fun nia_r_13 () Int)
+(declare-fun redc_t1_3 () Int)
+(declare-fun nia_q_13 () Int)
+(declare-fun nia_r_14 () Int)
+(declare-fun redc_t1_4 () Int)
+(declare-fun nia_q_14 () Int)
+(declare-fun nia_r_15 () Int)
+(declare-fun redc_t1_5 () Int)
+(declare-fun nia_q_15 () Int)
+(declare-fun nia_r_16 () Int)
+(declare-fun redc_t1_6 () Int)
+(declare-fun nia_q_16 () Int)
+(declare-fun nia_r_17 () Int)
+(declare-fun redc_t1_7 () Int)
+(declare-fun nia_q_17 () Int)
+(declare-fun nia_r_18 () Int)
+(declare-fun redc_t1_8 () Int)
+(declare-fun nia_r_19 () Int)
+(declare-fun nia_r_20 () Int)
+(declare-fun nia_r_21 () Int)
+(declare-fun nia_r_22 () Int)
+(declare-fun nia_r_23 () Int)
+(declare-fun nia_r_24 () Int)
+(declare-fun nia_r_25 () Int)
+(declare-fun nia_r_26 () Int)
+(declare-fun redc_t0_1 () Int)
+(declare-fun redc_m1 () Int)
+(declare-fun nia_q_26 () Int)
+(declare-fun nia_r_27 () Int)
+(declare-fun redc_t0_2 () Int)
+(declare-fun nia_q_27 () Int)
+(declare-fun nia_r_28 () Int)
+(declare-fun redc_t0_3 () Int)
+(declare-fun nia_q_28 () Int)
+(declare-fun nia_r_29 () Int)
+(declare-fun redc_t0_4 () Int)
+(declare-fun nia_q_29 () Int)
+(declare-fun nia_r_30 () Int)
+(declare-fun redc_t0_5 () Int)
+(declare-fun nia_q_30 () Int)
+(declare-fun nia_r_31 () Int)
+(declare-fun redc_t0_6 () Int)
+(declare-fun nia_q_31 () Int)
+(declare-fun nia_r_32 () Int)
+(declare-fun redc_t0_7 () Int)
+(declare-fun nia_q_32 () Int)
+(declare-fun nia_r_33 () Int)
+(declare-fun redc_t0_8 () Int)
+(declare-fun nia_r_34 () Int)
+(declare-fun nia_r_35 () Int)
+(declare-fun nia_r_36 () Int)
+(declare-fun nia_r_37 () Int)
+(declare-fun nia_r_38 () Int)
+(declare-fun nia_r_39 () Int)
+(declare-fun nia_r_40 () Int)
+(declare-fun nia_r_41 () Int)
+(declare-fun nia_r_42 () Int)
+(declare-fun in0 () Int)
+(declare-fun redc_m0 () Int)
+(declare-fun nia_q_42 () Int)
+(declare-fun nia_r_43 () Int)
+(declare-fun in1 () Int)
+(declare-fun nia_q_43 () Int)
+(declare-fun nia_r_44 () Int)
+(declare-fun in2 () Int)
+(declare-fun nia_q_44 () Int)
+(declare-fun nia_r_45 () Int)
+(declare-fun in3 () Int)
+(declare-fun nia_q_45 () Int)
+(declare-fun nia_r_46 () Int)
+(declare-fun in4 () Int)
+(declare-fun nia_q_46 () Int)
+(declare-fun nia_r_47 () Int)
+(declare-fun in5 () Int)
+(declare-fun nia_q_47 () Int)
+(declare-fun nia_r_48 () Int)
+(declare-fun in6 () Int)
+(declare-fun nia_q_48 () Int)
+(declare-fun nia_r_49 () Int)
+(declare-fun in7 () Int)
+(declare-fun nia_q_49 () Int)
+(declare-fun nia_r_50 () Int)
+(declare-fun nia_r_51 () Int)
+(declare-fun nia_r_52 () Int)
+(declare-fun nia_r_53 () Int)
+(declare-fun nia_r_54 () Int)
+(declare-fun nia_r_55 () Int)
+(declare-fun nia_r_56 () Int)
+(declare-fun nia_r_57 () Int)
+(declare-fun nia_r_58 () Int)
+(declare-fun nia_r_59 () Int)
+(declare-fun redc_t0_0 () Int)
+(declare-fun redc_t1_1 () Int)
+(declare-fun redc_t2_2 () Int)
+(declare-fun redc_t3_3 () Int)
+(declare-fun redc_t3_4 () Int)
+(declare-fun redc_t3_5 () Int)
+(declare-fun redc_t3_6 () Int)
+(declare-fun redc_t3_7 () Int)
+(declare-fun redc_t3_8 () Int)
+(declare-fun redc_s0 () Int)
+(declare-fun redc_s1 () Int)
+(declare-fun redc_s2 () Int)
+(declare-fun redc_s3 () Int)
+(declare-fun redc_s4 () Int)
+(declare-fun redc_subn_subfull () Int)
+(declare-fun redc_subn_intodigits_digit0 () Int)
+(declare-fun redc_subn_intodigits_digit1 () Int)
+(declare-fun redc_subn_intodigits_digit2 () Int)
+(declare-fun redc_subn_intodigits_digit3 () Int)
+(declare-fun redc_subn_intodigits_digit4 () Int)
+(declare-fun out0 () Int)
+(declare-fun out1 () Int)
+(declare-fun out2 () Int)
+(declare-fun out3 () Int)
+; native part
+(assert (>= nia_r_0 0)) ; native 0
+(assert (< nia_r_0 4)) ; native 1
+(assert (let ((a!1 (mod (- (+ redc_t2_3 (* redc_m3 1) 0) nia_r_0) 4))) (= a!1 0))) ; native 2
+(assert (= (- (+ redc_t2_3 (* redc_m3 1) 0) nia_r_0) (* nia_q_0 4))) ; native 3
+(assert (>= nia_r_1 0)) ; native 4
+(assert (< nia_r_1 4)) ; native 5
+(assert (let ((a!1 (mod (- (+ redc_t2_4 (* redc_m3 1) nia_q_0) nia_r_1) 4))) (= a!1 0))) ; native 6
+(assert (= (- (+ redc_t2_4 (* redc_m3 1) nia_q_0) nia_r_1) (* nia_q_1 4))) ; native 7
+(assert (>= nia_r_2 0)) ; native 8
+(assert (< nia_r_2 4)) ; native 9
+(assert (let ((a!1 (mod (- (+ redc_t2_5 (* redc_m3 2) nia_q_1) nia_r_2) 4))) (= a!1 0))) ; native 10
+(assert (= (- (+ redc_t2_5 (* redc_m3 2) nia_q_1) nia_r_2) (* nia_q_2 4))) ; native 11
+(assert (>= nia_r_3 0)) ; native 12
+(assert (< nia_r_3 4)) ; native 13
+(assert (let ((a!1 (mod (- (+ redc_t2_6 (* redc_m3 1) nia_q_2) nia_r_3) 4))) (= a!1 0))) ; native 14
+(assert (= (- (+ redc_t2_6 (* redc_m3 1) nia_q_2) nia_r_3) (* nia_q_3 4))) ; native 15
+(assert (>= nia_r_4 0)) ; native 16
+(assert (< nia_r_4 4)) ; native 17
+(assert (= (mod (- (+ redc_t2_7 nia_q_3) nia_r_4) 4) 0)) ; native 18
+(assert (= (- (+ redc_t2_7 nia_q_3) nia_r_4) (* nia_q_4 4))) ; native 19
+(assert (>= nia_r_5 0)) ; native 20
+(assert (< nia_r_5 4)) ; native 21
+(assert (= (mod (- (+ redc_t2_8 nia_q_4) nia_r_5) 4) 0)) ; native 22
+(assert (>= nia_r_6 0)) ; native 23
+(assert (< nia_r_6 4)) ; native 24
+(assert (= (mod (- (+ redc_t2_7 nia_q_3) nia_r_6) 4) 0)) ; native 25
+(assert (>= nia_r_7 0)) ; native 26
+(assert (< nia_r_7 4)) ; native 27
+(assert (let ((a!1 (mod (- (+ redc_t2_6 (* redc_m3 1) nia_q_2) nia_r_7) 4))) (= a!1 0))) ; native 28
+(assert (>= nia_r_8 0)) ; native 29
+(assert (< nia_r_8 4)) ; native 30
+(assert (let ((a!1 (mod (- (+ redc_t2_5 (* redc_m3 2) nia_q_1) nia_r_8) 4))) (= a!1 0))) ; native 31
+(assert (>= nia_r_9 0)) ; native 32
+(assert (< nia_r_9 4)) ; native 33
+(assert (let ((a!1 (mod (- (+ redc_t2_4 (* redc_m3 1) nia_q_0) nia_r_9) 4))) (= a!1 0))) ; native 34
+(assert (>= nia_r_10 0)) ; native 35
+(assert (< nia_r_10 4)) ; native 36
+(assert (let ((a!1 (mod (- (+ redc_t2_3 (* redc_m3 1) 0) nia_r_10) 4))) (= a!1 0))) ; native 37
+(assert (>= nia_r_11 0)) ; native 38
+(assert (< nia_r_11 4)) ; native 39
+(assert (= (mod (- (* redc_t2_3 3) nia_r_11) 4) 0)) ; native 40
+(assert (>= nia_r_12 0)) ; native 41
+(assert (< nia_r_12 4)) ; native 42
+(assert (let ((a!1 (mod (- (+ redc_t1_2 (* redc_m2 1) 0) nia_r_12) 4))) (= a!1 0))) ; native 43
+(assert (= (- (+ redc_t1_2 (* redc_m2 1) 0) nia_r_12) (* nia_q_12 4))) ; native 44
+(assert (>= nia_r_13 0)) ; native 45
+(assert (< nia_r_13 4)) ; native 46
+(assert (let ((a!1 (mod (- (+ redc_t1_3 (* redc_m2 1) nia_q_12) nia_r_13) 4))) (= a!1 0))) ; native 47
+(assert (= (- (+ redc_t1_3 (* redc_m2 1) nia_q_12) nia_r_13) (* nia_q_13 4))) ; native 48
+(assert (>= nia_r_14 0)) ; native 49
+(assert (< nia_r_14 4)) ; native 50
+(assert (let ((a!1 (mod (- (+ redc_t1_4 (* redc_m2 2) nia_q_13) nia_r_14) 4))) (= a!1 0))) ; native 51
+(assert (= (- (+ redc_t1_4 (* redc_m2 2) nia_q_13) nia_r_14) (* nia_q_14 4))) ; native 52
+(assert (>= nia_r_15 0)) ; native 53
+(assert (< nia_r_15 4)) ; native 54
+(assert (let ((a!1 (mod (- (+ redc_t1_5 (* redc_m2 1) nia_q_14) nia_r_15) 4))) (= a!1 0))) ; native 55
+(assert (= (- (+ redc_t1_5 (* redc_m2 1) nia_q_14) nia_r_15) (* nia_q_15 4))) ; native 56
+(assert (>= nia_r_16 0)) ; native 57
+(assert (< nia_r_16 4)) ; native 58
+(assert (= (mod (- (+ redc_t1_6 nia_q_15) nia_r_16) 4) 0)) ; native 59
+(assert (= (- (+ redc_t1_6 nia_q_15) nia_r_16) (* nia_q_16 4))) ; native 60
+(assert (>= nia_r_17 0)) ; native 61
+(assert (< nia_r_17 4)) ; native 62
+(assert (= (mod (- (+ redc_t1_7 nia_q_16) nia_r_17) 4) 0)) ; native 63
+(assert (= (- (+ redc_t1_7 nia_q_16) nia_r_17) (* nia_q_17 4))) ; native 64
+(assert (>= nia_r_18 0)) ; native 65
+(assert (< nia_r_18 4)) ; native 66
+(assert (= (mod (- (+ redc_t1_8 nia_q_17) nia_r_18) 4) 0)) ; native 67
+(assert (>= nia_r_19 0)) ; native 68
+(assert (< nia_r_19 4)) ; native 69
+(assert (= (mod (- (+ redc_t1_7 nia_q_16) nia_r_19) 4) 0)) ; native 70
+(assert (>= nia_r_20 0)) ; native 71
+(assert (< nia_r_20 4)) ; native 72
+(assert (= (mod (- (+ redc_t1_6 nia_q_15) nia_r_20) 4) 0)) ; native 73
+(assert (>= nia_r_21 0)) ; native 74
+(assert (< nia_r_21 4)) ; native 75
+(assert (let ((a!1 (mod (- (+ redc_t1_5 (* redc_m2 1) nia_q_14) nia_r_21) 4))) (= a!1 0))) ; native 76
+(assert (>= nia_r_22 0)) ; native 77
+(assert (< nia_r_22 4)) ; native 78
+(assert (let ((a!1 (mod (- (+ redc_t1_4 (* redc_m2 2) nia_q_13) nia_r_22) 4))) (= a!1 0))) ; native 79
+(assert (>= nia_r_23 0)) ; native 80
+(assert (< nia_r_23 4)) ; native 81
+(assert (let ((a!1 (mod (- (+ redc_t1_3 (* redc_m2 1) nia_q_12) nia_r_23) 4))) (= a!1 0))) ; native 82
+(assert (>= nia_r_24 0)) ; native 83
+(assert (< nia_r_24 4)) ; native 84
+(assert (let ((a!1 (mod (- (+ redc_t1_2 (* redc_m2 1) 0) nia_r_24) 4))) (= a!1 0))) ; native 85
+(assert (>= nia_r_25 0)) ; native 86
+(assert (< nia_r_25 4)) ; native 87
+(assert (= (mod (- (* redc_t1_2 3) nia_r_25) 4) 0)) ; native 88
+(assert (>= nia_r_26 0)) ; native 89
+(assert (< nia_r_26 4)) ; native 90
+(assert (let ((a!1 (mod (- (+ redc_t0_1 (* redc_m1 1) 0) nia_r_26) 4))) (= a!1 0))) ; native 91
+(assert (= (- (+ redc_t0_1 (* redc_m1 1) 0) nia_r_26) (* nia_q_26 4))) ; native 92
+(assert (>= nia_r_27 0)) ; native 93
+(assert (< nia_r_27 4)) ; native 94
+(assert (let ((a!1 (mod (- (+ redc_t0_2 (* redc_m1 1) nia_q_26) nia_r_27) 4))) (= a!1 0))) ; native 95
+(assert (= (- (+ redc_t0_2 (* redc_m1 1) nia_q_26) nia_r_27) (* nia_q_27 4))) ; native 96
+(assert (>= nia_r_28 0)) ; native 97
+(assert (< nia_r_28 4)) ; native 98
+(assert (let ((a!1 (mod (- (+ redc_t0_3 (* redc_m1 2) nia_q_27) nia_r_28) 4))) (= a!1 0))) ; native 99
+(assert (= (- (+ redc_t0_3 (* redc_m1 2) nia_q_27) nia_r_28) (* nia_q_28 4))) ; native 100
+(assert (>= nia_r_29 0)) ; native 101
+(assert (< nia_r_29 4)) ; native 102
+(assert (let ((a!1 (mod (- (+ redc_t0_4 (* redc_m1 1) nia_q_28) nia_r_29) 4))) (= a!1 0))) ; native 103
+(assert (= (- (+ redc_t0_4 (* redc_m1 1) nia_q_28) nia_r_29) (* nia_q_29 4))) ; native 104
+(assert (>= nia_r_30 0)) ; native 105
+(assert (< nia_r_30 4)) ; native 106
+(assert (= (mod (- (+ redc_t0_5 nia_q_29) nia_r_30) 4) 0)) ; native 107
+(assert (= (- (+ redc_t0_5 nia_q_29) nia_r_30) (* nia_q_30 4))) ; native 108
+(assert (>= nia_r_31 0)) ; native 109
+(assert (< nia_r_31 4)) ; native 110
+(assert (= (mod (- (+ redc_t0_6 nia_q_30) nia_r_31) 4) 0)) ; native 111
+(assert (= (- (+ redc_t0_6 nia_q_30) nia_r_31) (* nia_q_31 4))) ; native 112
+(assert (>= nia_r_32 0)) ; native 113
+(assert (< nia_r_32 4)) ; native 114
+(assert (= (mod (- (+ redc_t0_7 nia_q_31) nia_r_32) 4) 0)) ; native 115
+(assert (= (- (+ redc_t0_7 nia_q_31) nia_r_32) (* nia_q_32 4))) ; native 116
+(assert (>= nia_r_33 0)) ; native 117
+(assert (< nia_r_33 4)) ; native 118
+(assert (= (mod (- (+ redc_t0_8 nia_q_32) nia_r_33) 4) 0)) ; native 119
+(assert (>= nia_r_34 0)) ; native 120
+(assert (< nia_r_34 4)) ; native 121
+(assert (= (mod (- (+ redc_t0_7 nia_q_31) nia_r_34) 4) 0)) ; native 122
+(assert (>= nia_r_35 0)) ; native 123
+(assert (< nia_r_35 4)) ; native 124
+(assert (= (mod (- (+ redc_t0_6 nia_q_30) nia_r_35) 4) 0)) ; native 125
+(assert (>= nia_r_36 0)) ; native 126
+(assert (< nia_r_36 4)) ; native 127
+(assert (= (mod (- (+ redc_t0_5 nia_q_29) nia_r_36) 4) 0)) ; native 128
+(assert (>= nia_r_37 0)) ; native 129
+(assert (< nia_r_37 4)) ; native 130
+(assert (let ((a!1 (mod (- (+ redc_t0_4 (* redc_m1 1) nia_q_28) nia_r_37) 4))) (= a!1 0))) ; native 131
+(assert (>= nia_r_38 0)) ; native 132
+(assert (< nia_r_38 4)) ; native 133
+(assert (let ((a!1 (mod (- (+ redc_t0_3 (* redc_m1 2) nia_q_27) nia_r_38) 4))) (= a!1 0))) ; native 134
+(assert (>= nia_r_39 0)) ; native 135
+(assert (< nia_r_39 4)) ; native 136
+(assert (let ((a!1 (mod (- (+ redc_t0_2 (* redc_m1 1) nia_q_26) nia_r_39) 4))) (= a!1 0))) ; native 137
+(assert (>= nia_r_40 0)) ; native 138
+(assert (< nia_r_40 4)) ; native 139
+(assert (let ((a!1 (mod (- (+ redc_t0_1 (* redc_m1 1) 0) nia_r_40) 4))) (= a!1 0))) ; native 140
+(assert (>= nia_r_41 0)) ; native 141
+(assert (< nia_r_41 4)) ; native 142
+(assert (= (mod (- (* redc_t0_1 3) nia_r_41) 4) 0)) ; native 143
+(assert (>= nia_r_42 0)) ; native 144
+(assert (< nia_r_42 4)) ; native 145
+(assert (let ((a!1 (mod (- (+ in0 (* redc_m0 1) 0) nia_r_42) 4))) (= a!1 0))) ; native 146
+(assert (= (- (+ in0 (* redc_m0 1) 0) nia_r_42) (* nia_q_42 4))) ; native 147
+(assert (>= nia_r_43 0)) ; native 148
+(assert (< nia_r_43 4)) ; native 149
+(assert (let ((a!1 (mod (- (+ in1 (* redc_m0 1) nia_q_42) nia_r_43) 4))) (= a!1 0))) ; native 150
+(assert (= (- (+ in1 (* redc_m0 1) nia_q_42) nia_r_43) (* nia_q_43 4))) ; native 151
+(assert (>= nia_r_44 0)) ; native 152
+(assert (< nia_r_44 4)) ; native 153
+(assert (let ((a!1 (mod (- (+ in2 (* redc_m0 2) nia_q_43) nia_r_44) 4))) (= a!1 0))) ; native 154
+(assert (= (- (+ in2 (* redc_m0 2) nia_q_43) nia_r_44) (* nia_q_44 4))) ; native 155
+(assert (>= nia_r_45 0)) ; native 156
+(assert (< nia_r_45 4)) ; native 157
+(assert (let ((a!1 (mod (- (+ in3 (* redc_m0 1) nia_q_44) nia_r_45) 4))) (= a!1 0))) ; native 158
+(assert (= (- (+ in3 (* redc_m0 1) nia_q_44) nia_r_45) (* nia_q_45 4))) ; native 159
+(assert (>= nia_r_46 0)) ; native 160
+(assert (< nia_r_46 4)) ; native 161
+(assert (= (mod (- (+ in4 nia_q_45) nia_r_46) 4) 0)) ; native 162
+(assert (= (- (+ in4 nia_q_45) nia_r_46) (* nia_q_46 4))) ; native 163
+(assert (>= nia_r_47 0)) ; native 164
+(assert (< nia_r_47 4)) ; native 165
+(assert (= (mod (- (+ in5 nia_q_46) nia_r_47) 4) 0)) ; native 166
+(assert (= (- (+ in5 nia_q_46) nia_r_47) (* nia_q_47 4))) ; native 167
+(assert (>= nia_r_48 0)) ; native 168
+(assert (< nia_r_48 4)) ; native 169
+(assert (= (mod (- (+ in6 nia_q_47) nia_r_48) 4) 0)) ; native 170
+(assert (= (- (+ in6 nia_q_47) nia_r_48) (* nia_q_48 4))) ; native 171
+(assert (>= nia_r_49 0)) ; native 172
+(assert (< nia_r_49 4)) ; native 173
+(assert (= (mod (- (+ in7 nia_q_48) nia_r_49) 4) 0)) ; native 174
+(assert (= (- (+ in7 nia_q_48) nia_r_49) (* nia_q_49 4))) ; native 175
+(assert (>= nia_r_50 0)) ; native 176
+(assert (< nia_r_50 4)) ; native 177
+(assert (= (mod (- (+ 0 nia_q_49) nia_r_50) 4) 0)) ; native 178
+(assert (>= nia_r_51 0)) ; native 179
+(assert (< nia_r_51 4)) ; native 180
+(assert (= (mod (- (+ in7 nia_q_48) nia_r_51) 4) 0)) ; native 181
+(assert (>= nia_r_52 0)) ; native 182
+(assert (< nia_r_52 4)) ; native 183
+(assert (= (mod (- (+ in6 nia_q_47) nia_r_52) 4) 0)) ; native 184
+(assert (>= nia_r_53 0)) ; native 185
+(assert (< nia_r_53 4)) ; native 186
+(assert (= (mod (- (+ in5 nia_q_46) nia_r_53) 4) 0)) ; native 187
+(assert (>= nia_r_54 0)) ; native 188
+(assert (< nia_r_54 4)) ; native 189
+(assert (= (mod (- (+ in4 nia_q_45) nia_r_54) 4) 0)) ; native 190
+(assert (>= nia_r_55 0)) ; native 191
+(assert (< nia_r_55 4)) ; native 192
+(assert (let ((a!1 (mod (- (+ in3 (* redc_m0 1) nia_q_44) nia_r_55) 4))) (= a!1 0))) ; native 193
+(assert (>= nia_r_56 0)) ; native 194
+(assert (< nia_r_56 4)) ; native 195
+(assert (let ((a!1 (mod (- (+ in2 (* redc_m0 2) nia_q_43) nia_r_56) 4))) (= a!1 0))) ; native 196
+(assert (>= nia_r_57 0)) ; native 197
+(assert (< nia_r_57 4)) ; native 198
+(assert (let ((a!1 (mod (- (+ in1 (* redc_m0 1) nia_q_42) nia_r_57) 4))) (= a!1 0))) ; native 199
+(assert (>= nia_r_58 0)) ; native 200
+(assert (< nia_r_58 4)) ; native 201
+(assert (let ((a!1 (mod (- (+ in0 (* redc_m0 1) 0) nia_r_58) 4))) (= a!1 0))) ; native 202
+(assert (>= nia_r_59 0)) ; native 203
+(assert (< nia_r_59 4)) ; native 204
+(assert (= (mod (- (* in0 3) nia_r_59) 4) 0)) ; native 205
+(assert (let ((a!1 (* 4 (+ in6 (* 4 (+ in7 0)))))) (let ((a!2 (* 4 (+ in4 (* 4 (+ in5 a!1)))))) (let ((a!3 (* 4 (+ in2 (* 4 (+ in3 a!2)))))) (>= (+ in0 (* 4 (+ in1 a!3))) 0))))) ; native 206
+(assert (let ((a!1 (* 4 (+ in6 (* 4 (+ in7 0)))))) (let ((a!2 (* 4 (+ in4 (* 4 (+ in5 a!1)))))) (let ((a!3 (* 4 (+ in2 (* 4 (+ in3 a!2)))))) (< (+ in0 (* 4 (+ in1 a!3))) 25856))))) ; native 207
+(assert (>= in0 0)) ; native 208
+(assert (< in0 4)) ; native 209
+(assert (>= in1 0)) ; native 210
+(assert (< in1 4)) ; native 211
+(assert (>= in2 0)) ; native 212
+(assert (< in2 4)) ; native 213
+(assert (>= in3 0)) ; native 214
+(assert (< in3 4)) ; native 215
+(assert (>= in4 0)) ; native 216
+(assert (< in4 4)) ; native 217
+(assert (>= in5 0)) ; native 218
+(assert (< in5 4)) ; native 219
+(assert (>= in6 0)) ; native 220
+(assert (< in6 4)) ; native 221
+(assert (>= in7 0)) ; native 222
+(assert (< in7 4)) ; native 223
+(assert (= redc_m0 nia_r_59)) ; native 224
+(assert (= redc_t0_0 nia_r_58)) ; native 225
+(assert (= redc_t0_1 nia_r_57)) ; native 226
+(assert (= redc_t0_2 nia_r_56)) ; native 227
+(assert (= redc_t0_3 nia_r_55)) ; native 228
+(assert (= redc_t0_4 nia_r_54)) ; native 229
+(assert (= redc_t0_5 nia_r_53)) ; native 230
+(assert (= redc_t0_6 nia_r_52)) ; native 231
+(assert (= redc_t0_7 nia_r_51)) ; native 232
+(assert (= redc_t0_8 nia_r_50)) ; native 233
+(assert (= redc_m1 nia_r_41)) ; native 234
+(assert (= redc_t1_1 nia_r_40)) ; native 235
+(assert (= redc_t1_2 nia_r_39)) ; native 236
+(assert (= redc_t1_3 nia_r_38)) ; native 237
+(assert (= redc_t1_4 nia_r_37)) ; native 238
+(assert (= redc_t1_5 nia_r_36)) ; native 239
+(assert (= redc_t1_6 nia_r_35)) ; native 240
+(assert (= redc_t1_7 nia_r_34)) ; native 241
+(assert (= redc_t1_8 nia_r_33)) ; native 242
+(assert (= redc_m2 nia_r_25)) ; native 243
+(assert (= redc_t2_2 nia_r_24)) ; native 244
+(assert (= redc_t2_3 nia_r_23)) ; native 245
+(assert (= redc_t2_4 nia_r_22)) ; native 246
+(assert (= redc_t2_5 nia_r_21)) ; native 247
+(assert (= redc_t2_6 nia_r_20)) ; native 248
+(assert (= redc_t2_7 nia_r_19)) ; native 249
+(assert (= redc_t2_8 nia_r_18)) ; native 250
+(assert (= redc_m3 nia_r_11)) ; native 251
+(assert (= redc_t3_3 nia_r_10)) ; native 252
+(assert (= redc_t3_4 nia_r_9)) ; native 253
+(assert (= redc_t3_5 nia_r_8)) ; native 254
+(assert (= redc_t3_6 nia_r_7)) ; native 255
+(assert (= redc_t3_7 nia_r_6)) ; native 256
+(assert (= redc_t3_8 nia_r_5)) ; native 257
+(assert (= redc_s0 redc_t3_4)) ; native 258
+(assert (= redc_s1 redc_t3_5)) ; native 259
+(assert (= redc_s2 redc_t3_6)) ; native 260
+(assert (= redc_s3 redc_t3_7)) ; native 261
+(assert (= redc_s4 redc_t3_8)) ; native 262
+(assert (let ((a!1 (* 4 (+ redc_s3 (* 4 (+ redc_s4 0)))))) (let ((a!2 (* 4 (+ redc_s1 (* 4 (+ redc_s2 a!1)))))) (= redc_subn_subfull (- (+ redc_s0 a!2) 101))))) ; native 263
+(assert (>= redc_subn_intodigits_digit0 0)) ; native 264
+(assert (< redc_subn_intodigits_digit0 4)) ; native 265
+(assert (>= redc_subn_intodigits_digit1 0)) ; native 266
+(assert (< redc_subn_intodigits_digit1 4)) ; native 267
+(assert (>= redc_subn_intodigits_digit2 0)) ; native 268
+(assert (< redc_subn_intodigits_digit2 4)) ; native 269
+(assert (>= redc_subn_intodigits_digit3 0)) ; native 270
+(assert (< redc_subn_intodigits_digit3 4)) ; native 271
+(assert (>= redc_subn_intodigits_digit4 0)) ; native 272
+(assert (< redc_subn_intodigits_digit4 4)) ; native 273
+(assert (let ((a!1 (* 4 (+ redc_subn_intodigits_digit3 (* 4 (+ redc_subn_intodigits_digit4 0)))))) (let ((a!2 (* 4 (+ redc_subn_intodigits_digit1 (* 4 (+ redc_subn_intodigits_digit2 a!1)))))) (= (+ redc_subn_intodigits_digit0 a!2) redc_subn_subfull)))) ; native 274
+(assert (= out0 redc_subn_intodigits_digit0)) ; native 275
+(assert (= out1 redc_subn_intodigits_digit1)) ; native 276
+(assert (= out2 redc_subn_intodigits_digit2)) ; native 277
+(assert (= out3 redc_subn_intodigits_digit3)) ; native 278
+(assert (let ((a!1 (* 4 (+ out2 (* 4 (+ out3 0)))))) (let ((a!2 (>= (+ out0 (* 4 (+ out1 a!1))) 0)) (a!3 (< (+ out0 (* 4 (+ out1 a!1))) 101))) (not (and a!2 a!3))))) ; native 279
+(check-sat)
+(exit)
