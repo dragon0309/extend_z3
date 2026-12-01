@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "util/eq_callback.hpp"
+#include "util/range_lift_options.hpp"
 
 namespace cli
 {
@@ -128,6 +129,8 @@ struct Options
     bool show_model_on_terminal = false;
     bool rewrite_log_requested = false;
     bool print_fixed_all = true;
+    bool enable_range_lift = false;
+    util::rangelift::Options range_lift;
     util::EqCallbackOptions eq_callback_options;
 };
 

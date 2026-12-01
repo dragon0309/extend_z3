@@ -46,6 +46,7 @@
 #include "util/live_global_eq_validator.hpp"
 #include "util/logger.hpp"
 #include "util/pconst_purification.hpp"
+#include "util/range_lift.hpp"
 #include "util/rewrite.hpp"
 #include "util/singular_dump.hpp"
 #include "util/singular_capacity.hpp"
@@ -293,6 +294,27 @@ static void reject_mixed_signedness(const std::vector<expr> &asserts)
         " bit-vector term(s) read both signed (sbv_to_int) and unsigned"
         " (ubv_to_int, bv2nat, bv2int): " +
         listed + ". Pass --enable-mixed-signedness to accept this input.");
+}
+
+// Whether an assertion reads a bit-vector through sbv_to_int. Range lifting
+// has only been run on inputs without such terms (the earlier sbv_to_int
+// support rejected the combination), so it stays rejected.
+static bool contains_signed_conversion(const std::vector<expr> &asserts)
+{
+    std::vector<expr> todo(asserts.begin(), asserts.end());
+    std::unordered_set<Z3_ast> seen;
+    while (!todo.empty())
+    {
+        const expr e = todo.back();
+        todo.pop_back();
+        if (!e.is_app() || !seen.insert((Z3_ast)e).second)
+            continue;
+        if (util::bv_to_int_kind(e) == util::BvToIntKind::Signed)
+            return true;
+        for (unsigned i = 0; i < e.num_args(); ++i)
+            todo.push_back(e.arg(i));
+    }
+    return false;
 }
 
 // With --enable-mixed-signedness, a bit-vector read through both sbv_to_int
@@ -3402,6 +3424,9 @@ public:
 
 int main(int argc, char **argv)
 {
+    if (int exit_code = 0; util::rangelift::child_mode(argc, argv, exit_code))
+        return exit_code;
+
     cli::ParseResult parsed = cli::parse_options(argc, argv);
     if (parsed.selftest)
         return run_rewrite_selftests();
@@ -3494,6 +3519,42 @@ int main(int argc, char **argv)
 
             if (!g_cli.enable_mixed_signedness)
                 reject_mixed_signedness(asserts);
+            if (g_cli.enable_range_lift && contains_signed_conversion(asserts))
+                throw std::runtime_error("--enable-range-lift does not support sbv_to_int");
+
+            // Lives until the end of this block, as it did in the recorded
+            // runs: it holds Z3 terms, and they are released only then.
+            std::unique_ptr<util::rangelift::Prepass> range_lift;
+            if (g_cli.enable_range_lift)
+            {
+                cli::report::begin_timed_row(terminal_out, "Range lifting prepass:");
+                const auto range_lift_t0 = clk::now();
+                range_lift = std::make_unique<util::rangelift::Prepass>(
+                    c, asserts, g_cli.range_lift, g_log);
+                std::vector<expr> lifted;
+                bool range_lift_failed = false;
+                try
+                {
+                    lifted = range_lift->derive();
+                }
+                catch (const std::exception &ex) // z3::exception included
+                {
+                    // the prepass only adds facts: continue without them
+                    LOG_WARN(g_log, "rangelift", std::string("prepass failed: ") + ex.what());
+                    range_lift_failed = true;
+                }
+                asserts.insert(asserts.end(), lifted.begin(), lifted.end());
+                cli::report::finish_timed_row(
+                    terminal_out,
+                    range_lift_failed ? "FAILED" : range_lift->stats().gated ? "SKIPPED" : "OK",
+                    std::chrono::duration_cast<std::chrono::nanoseconds>(
+                        clk::now() - range_lift_t0));
+                if (range_lift_failed)
+                    range_lift.reset();
+                else
+                    cli::report::print_value_row(
+                        terminal_out, "Range lifting result:", range_lift->summary());
+            }
 
             util::autozero::Result auto_zero_lemma_result;
             if (g_cli.enable_auto_zero_lemmas ||

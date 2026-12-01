@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <limits>
 #include <ostream>
 #include <sstream>
@@ -68,6 +69,152 @@ bool parse_positive_process_count(int &index, int argc, char **argv,
     return true;
 }
 
+bool parse_seconds(const std::string &value, double &out)
+{
+    try
+    {
+        std::size_t used = 0;
+        const double parsed = std::stod(value, &used);
+        if (used != value.size() || !std::isfinite(parsed) || parsed < 0)
+            return false;
+        out = parsed;
+        return true;
+    }
+    catch (const std::exception &)
+    {
+        return false;
+    }
+}
+
+// --range-lift-* options; false with an error message if the option is unknown
+// or its argument is invalid.
+bool parse_range_lift_option(int &index, int argc, char **argv,
+                             const std::string &option,
+                             util::rangelift::Options &out, std::string &error)
+{
+    if (option == "--range-lift-keep-redundant")
+        out.keep_redundant = true;
+    else if (option == "--range-lift-native-facts")
+        out.native_facts = true;
+    else if (option == "--range-lift-int-facts-only")
+    {
+        out.native_facts = true;
+        out.eqp_facts = false;
+    }
+    else if (option == "--range-lift-no-gate")
+        out.require_mod_facts = false;
+    else if (option == "--range-lift-sequential-moduli")
+        out.parallel_moduli = false;
+    else if (option == "--range-lift-no-int-infer")
+        out.int_infer = false;
+    else if (option == "--range-lift-no-int-cond")
+        out.int_infer_cond = false;
+    else if (option == "--range-lift-no-int-disj")
+        out.int_disj_refute = false;
+    else if (option == "--range-lift-early-refute")
+    {
+        if (index + 1 >= argc)
+        {
+            error = option + " requires one argument (auto, on or off)";
+            return false;
+        }
+        const std::string value = argv[++index];
+        if (value != "auto" && value != "on" && value != "off")
+        {
+            error = option + " requires auto, on or off";
+            return false;
+        }
+        out.early_refute = value;
+    }
+    else if (option == "--range-lift-lp-dump")
+    {
+        if (index + 1 >= argc)
+        {
+            error = option + " requires one argument";
+            return false;
+        }
+        out.lp_dump = argv[++index];
+    }
+    else if (option == "--range-lift-singular")
+    {
+        if (index + 1 >= argc)
+        {
+            error = option + " requires one path argument";
+            return false;
+        }
+        out.singular = argv[++index];
+    }
+    else
+    {
+        struct CountOption
+        {
+            const char *name;
+            std::size_t *target;
+            std::size_t minimum;
+        };
+        const CountOption counts[] = {
+            {"--range-lift-rounds", &out.rounds, 1},
+            {"--range-lift-aux-moduli", &out.aux_moduli, 0},
+            {"--range-lift-local-depth", &out.local_depth, 0},
+            {"--range-lift-max-gb-vars", &out.max_gb_vars, 1},
+            {"--range-lift-batch", &out.batch, 1},
+            {"--range-lift-max-facts", &out.max_facts, 0},
+            {"--range-lift-jobs", &out.jobs, 1},
+            {"--range-lift-lp-max-atoms", &out.lp_max_atoms, 0},
+            {"--range-lift-case-splits", &out.case_splits, 0},
+            {"--range-lift-case-rounds", &out.case_rounds, 1},
+            {"--range-lift-int-infer-rounds", &out.int_infer_rounds, 1},
+            {"--range-lift-singular-mem-mb", &out.singular_mem_mb, 0},
+        };
+        struct SecondsOption
+        {
+            const char *name;
+            double *target;
+        };
+        const SecondsOption seconds[] = {
+            {"--range-lift-budget", &out.budget},
+            {"--range-lift-gb-timeout", &out.gb_timeout},
+            {"--range-lift-global-gb-timeout", &out.global_gb_timeout},
+            {"--range-lift-lp-timeout", &out.lp_timeout},
+            {"--range-lift-case-timeout", &out.case_timeout},
+            {"--range-lift-lp-probe-timeout", &out.lp_probe_timeout},
+            {"--range-lift-case-budget", &out.case_budget},
+            {"--range-lift-int-infer-seconds", &out.int_infer_seconds},
+        };
+        for (const CountOption &count : counts)
+        {
+            if (option != count.name)
+                continue;
+            std::size_t value = 0;
+            if (index + 1 >= argc || !is_unsigned_integer(argv[index + 1]) ||
+                !parse_size(argv[index + 1], value) || value < count.minimum)
+            {
+                error = option + " requires one integer argument >= " +
+                        std::to_string(count.minimum);
+                return false;
+            }
+            ++index;
+            *count.target = value;
+            return true;
+        }
+        for (const SecondsOption &entry : seconds)
+        {
+            if (option != entry.name)
+                continue;
+            if (index + 1 >= argc || !parse_seconds(argv[index + 1], *entry.target))
+            {
+                error = option + " requires one non-negative number of seconds";
+                return false;
+            }
+            ++index;
+            return true;
+        }
+        error = "Unknown option: " + option;
+        return false;
+    }
+    return true;
+}
+
 ParseResult error_result(Options options, std::string error,
                          bool show_usage = false, bool log_error = false)
 {
@@ -104,6 +251,7 @@ ParseResult parse_options(int argc, char **argv)
 
     options.input_file = argv[1];
     options.option_summary = join_options(argc, argv);
+    bool range_lift_option_given = false;
 
     for (int i = 2; i < argc; ++i)
     {
@@ -506,6 +654,15 @@ ParseResult parse_options(int argc, char **argv)
             options.use_groebner_ring_var_order = false;
         else if (arg == "--disable-fix-log")
             options.print_fixed_all = false;
+        else if (arg == "--enable-range-lift")
+            options.enable_range_lift = true;
+        else if (arg.rfind("--range-lift-", 0) == 0)
+        {
+            std::string error;
+            if (!parse_range_lift_option(i, argc, argv, arg, options.range_lift, error))
+                return error_result(std::move(options), std::move(error), true, true);
+            range_lift_option_given = true;
+        }
         else
         {
             std::string callback_error;
@@ -523,6 +680,11 @@ ParseResult parse_options(int argc, char **argv)
             return error_result(std::move(options), std::move(error), true, true);
         }
     }
+
+    if (range_lift_option_given && !options.enable_range_lift)
+        return error_result(
+            std::move(options),
+            "--range-lift-* options require --enable-range-lift");
 
     if (options.enable_auto_zero_lemmas &&
         options.enable_auto_zero_lemmas_bv1_callback)
@@ -801,6 +963,26 @@ void print_usage(std::ostream &os, const char *program)
           " [--eq-gb-true-lemma-processes <N>]"
           " [--eq-gb-reuse-base-basis]"
           " [--eq-gb-refutation-processes <N>]"
+          " [--enable-range-lift]"
+          " [--range-lift-singular <PATH>]"
+          " [--range-lift-budget <SECONDS>]"
+          " [--range-lift-rounds <N>] [--range-lift-aux-moduli <N>]"
+          " [--range-lift-local-depth <N>] [--range-lift-max-gb-vars <N>]"
+          " [--range-lift-gb-timeout <SECONDS>]"
+          " [--range-lift-global-gb-timeout <SECONDS>]"
+          " [--range-lift-batch <N>] [--range-lift-max-facts <N>]"
+          " [--range-lift-lp-timeout <SECONDS>] [--range-lift-lp-probe-timeout <SECONDS>]"
+          " [--range-lift-lp-max-atoms <N>]"
+          " [--range-lift-case-splits <N>] [--range-lift-case-rounds <N>]"
+          " [--range-lift-case-timeout <SECONDS>] [--range-lift-case-budget <SECONDS>]"
+          " [--range-lift-jobs <N>] [--range-lift-sequential-moduli]"
+          " [--range-lift-singular-mem-mb <MiB>]"
+          " [--range-lift-keep-redundant] [--range-lift-no-gate] [--range-lift-native-facts]"
+          " [--range-lift-int-facts-only]"
+          " [--range-lift-early-refute <auto|on|off>]"
+          " [--range-lift-no-int-infer] [--range-lift-no-int-cond] [--range-lift-no-int-disj]"
+          " [--range-lift-int-infer-rounds <N>] [--range-lift-int-infer-seconds <SECONDS>]"
+          " [--range-lift-lp-dump <FILE>]"
        << util::eq_callback_usage()
        << " [--show-model]"
           " [--rewrite-log] [--disable-groebner-ring-order]\n";

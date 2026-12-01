@@ -33,6 +33,7 @@ MAIN_SRCS := \
 	src/util/pconst_purification.cpp \
 	src/util/rewrite.cpp \
 	src/util/ideal_rewrite.cpp \
+	src/util/range_lift.cpp \
 	src/util/singular_dump.cpp \
 	src/util/singular_poly.cpp \
 	src/util/singular_lowering.cpp \
