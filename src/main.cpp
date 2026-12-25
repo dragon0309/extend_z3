@@ -459,21 +459,29 @@ struct EqPCompiled
     poly D_full = nullptr; // owned
 };
 
+static bool poly_mentions_ring_var(poly value, const std::vector<int> &ring_vars, ring R)
+{
+    for (poly term = value; term != nullptr; term = pNext(term))
+        for (const int variable : ring_vars)
+            if (p_GetExp(term, variable, R) != 0)
+                return true;
+    return false;
+}
+
 static EqPCompiled compile_eqP_singular(const expr &atom, const expr &A, const expr &B,
                                         const std::string &label,
                                         const IndetEnv &env,
                                         const std::vector<std::string> &indet_ring_names,
                                         RingEnv &RE,
                                         const CoeffVarMap &cmap,
-                                        int Nc, int Mi)
+                                        int Nc, int Mi,
+                                        const std::vector<int> &opaque_ring_vars)
 {
     context &zctx = atom.ctx();
     ring R = RE.R;
     rChangeCurrRing(R);
 
-    EqPCompiled out{atom, A, B, {}, {}, zctx.bool_val(false),
-                    contains_raw_poly_symbol(A) || contains_raw_poly_symbol(B),
-                    false, nullptr};
+    EqPCompiled out{atom, A, B, {}, {}, zctx.bool_val(false), false, false, nullptr};
 
     // Unlike eqmodP atoms, an eqP is not kept as an uninterpreted atom when it
     // cannot be lowered: its coefficient (dis)equalities would be empty, and
@@ -510,6 +518,10 @@ static EqPCompiled compile_eqP_singular(const expr &atom, const expr &A, const e
 
     out.D_full = p_Copy(D, R);
 
+    // Whether an opaque (Poly Int) symbol is left is read from the expanded
+    // D, not from A and B: a symbol that cancels in A - B takes no part in
+    // D=0, which then holds exactly when every PVar coefficient is zero.
+    out.relational = poly_mentions_ring_var(D, opaque_ring_vars, R);
     if (out.relational)
     {
         // D=0 is retained as one algebraic relation.  Splitting by PVar
@@ -518,6 +530,11 @@ static EqPCompiled compile_eqP_singular(const expr &atom, const expr &A, const e
         p_Delete(&D, R);
         return out;
     }
+    if (!opaque_ring_vars.empty() &&
+        (contains_raw_poly_symbol(A) || contains_raw_poly_symbol(B)))
+        LOG_INFO(g_log, "singular",
+                 "[eqP] " + label +
+                     ": opaque Poly symbol cancels in A - B; split into coefficients");
 
     auto groups = split_by_indets(D, cmap, Mi, RE);
     if (D)
@@ -2576,7 +2593,7 @@ public:
             EqPCompiled cp = compile_eqP_singular(eqps[i], lhs[i], rhs[i],
                                                   label,
                                                   m_env, m_indet_ring_names, m_RE, m_cmap,
-                                                  m_Nc, m_Mi);
+                                                  m_Nc, m_Mi, m_opaque_ring_vars);
 
             for (auto &e : cp.coeff_eqs)
                 tracked_add(e);
@@ -2886,7 +2903,7 @@ public:
             EqPCompiled cp = compile_eqP_singular(t, A, B,
                                                   label,
                                                   m_env, m_indet_ring_names, m_RE, m_cmap,
-                                                  m_Nc, m_Mi);
+                                                  m_Nc, m_Mi, m_opaque_ring_vars);
 
             for (auto &e : cp.coeff_eqs)
                 tracked_add(e);
