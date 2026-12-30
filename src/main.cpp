@@ -3560,7 +3560,27 @@ int main(int argc, char **argv)
                     LOG_WARN(g_log, "rangelift", std::string("prepass failed: ") + ex.what());
                     range_lift_failed = true;
                 }
-                asserts.insert(asserts.end(), lifted.begin(), lifted.end());
+                if (!range_lift_failed && g_cli.range_lift.uniq_any() &&
+                    range_lift->stats().infeasible)
+                {
+                    // With the bit-uniqueness options: the prepass derived
+                    // 1 = 0, so the input has no model, and the later phases
+                    // (the rewriting pipeline can take minutes on the original
+                    // assertions) get that one assertion only.
+                    asserts.clear();
+                    asserts.push_back(c.bool_val(false));
+                }
+                else if (!range_lift_failed && range_lift->has_model())
+                {
+                    // --range-lift-guess: the prepass found a model and checked
+                    // it against every assertion. The later phases get the
+                    // model as assertions (c = value for every constant).
+                    asserts.clear();
+                    for (const auto &[constant, value] : range_lift->model())
+                        asserts.push_back(constant == value);
+                }
+                else
+                    asserts.insert(asserts.end(), lifted.begin(), lifted.end());
                 cli::report::finish_timed_row(
                     terminal_out,
                     range_lift_failed ? "FAILED" : range_lift->stats().gated ? "SKIPPED" : "OK",

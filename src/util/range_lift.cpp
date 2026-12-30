@@ -14,12 +14,15 @@
 #include <deque>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <queue>
+#include <random>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -1208,6 +1211,7 @@ struct Prepass::Impl
     struct CachedStage
     {
         std::size_t pool_size = 0;
+        std::size_t skipped_implied = 0;
         std::vector<std::vector<int>> blocks;
         std::vector<std::vector<Poly>> per_block;
     };
@@ -2897,10 +2901,64 @@ struct Prepass::Impl
         return true;
     }
 
-    // Lemma 1 on the current bounds: the range of p lies in [1-n, n-1]
+    // Lemma 1 on the current bounds: the range of p lies in [1-n, n-1]. With
+    // --range-lift-bitsum-lift-only, p must also have one of the forms of
+    // bitsum_form; every lift of a congruence goes through this test.
     bool inside_mod(const Poly &p, const mpz_class &n)
     {
+        if (opt.bitsum_lift_only && !bitsum_form(p))
+        {
+            ++bitsum_refused;
+            return false;
+        }
         return exact_interval_cheap(p) && strictly_inside(poly_interval(p, bounds), n);
+    }
+
+    // (--range-lift-bitsum-lift-only) The integer facts that the procedure of
+    // CAV'24 (BitSplit, Sect. 4.3) derives in effect: (1) X - Y, X - c, c - X
+    // and X, the equalities its sparse basis admits (isEq); (2) a difference of
+    // two bit sums plus a constant, sum 2^i X_i - sum 2^j Y_j + c, every X_i and
+    // Y_j an atom with bounds within [0, 1] (a bit) and no exponent twice on the
+    // same side: from equal bit sums its extraProp propagates equal bits, and
+    // from a bit sum equal to a constant the bits of the constant - what the
+    // radix split derives from such a fact. A constant is kept too (a non-zero
+    // one is a contradiction, like 1 in a basis).
+    std::size_t bitsum_refused = 0; // lifts refused for the form (for the summary)
+
+    bool bitsum_form(const Poly &p) const
+    {
+        std::vector<std::pair<int, const mpz_class *>> terms;
+        bool constant = false;
+        for (const auto &[mono, coeff] : p)
+        {
+            if (mono.empty())
+            {
+                constant = true;
+                continue;
+            }
+            if (mono.size() != 1)
+                return false;
+            terms.emplace_back(mono[0], &coeff);
+        }
+        if (terms.size() == 1 && abs_value(*terms[0].second) == 1)
+            return true; // X - c, c - X, X
+        if (terms.size() == 2 && !constant && abs_value(*terms[0].second) == 1 &&
+            *terms[0].second == -*terms[1].second)
+            return true; // X - Y
+        std::set<std::size_t> pos, neg;
+        for (const auto &[v, c] : terms)
+        {
+            if (static_cast<std::size_t>(v) >= bounded.size() || !bounded[v] || bounds[v].lo < 0 ||
+                bounds[v].hi > 1)
+                return false; // not a bit
+            const mpz_class a = abs_value(*c);
+            if (mpz_popcount(a.get_mpz_t()) != 1)
+                return false; // not a power of two
+            const std::size_t k = mpz_sizeinbase(a.get_mpz_t(), 2) - 1;
+            if (!(*c > 0 ? pos : neg).insert(k).second)
+                return false; // the same power twice on a side
+        }
+        return true;
     }
 
     // false: gated
@@ -2937,6 +2995,7 @@ struct Prepass::Impl
         std::vector<Poly> raw_eqs;
         std::vector<std::pair<Poly, mpz_class>> raw_mods;
         std::vector<std::pair<Poly, mpz_class>> raw_negated;
+        std::vector<std::vector<std::pair<Poly, mpz_class>>> raw_or_mods;
         std::vector<BvBound> bv_bounds;
         std::vector<IntBound> int_bounds;
         for (const z3::expr &g : facts)
@@ -3002,6 +3061,8 @@ struct Prepass::Impl
                         else if (k == Z3_OP_GT)
                             int_bound(g.arg(0), Z3_OP_LE, int_bounds);
                     }
+                    if ((opt.uniq_or_domains || opt.uniq_or_split) && kind == Z3_OP_OR)
+                        uq_collect_or(g, raw_or_mods);
                     if (int_active)
                         native_int_fact(g);
                 }
@@ -3155,6 +3216,13 @@ struct Prepass::Impl
         }
         for (const auto &[p, n] : raw_negated)
             negated.push_back({make_fact(remap(p)), n});
+        for (const std::vector<std::pair<Poly, mpz_class>> &d : raw_or_mods)
+        {
+            std::vector<std::pair<Poly, mpz_class>> parts;
+            for (const auto &[p, n] : d)
+                parts.emplace_back(remap(p), n);
+            uq_or_mods.push_back(std::move(parts));
+        }
         for (const std::vector<Poly> &d : raw_disjunctions)
         {
             std::vector<Fact> parts;
@@ -3938,7 +4006,17 @@ struct Prepass::Impl
         else if (std::strcmp(kind, "case") == 0 || std::strcmp(kind, "infeasible") == 0)
             ++stats.case_facts;
         else
+        {
             ++stats.gb_facts;
+            if (std::strcmp(kind, "linear") == 0)
+                ++stats.uniq_linear_facts;
+            else if (std::strcmp(kind, "radix") == 0)
+                ++stats.uniq_radix_facts;
+            else if (std::strcmp(kind, "small-gb") == 0)
+                ++stats.uniq_gb_facts;
+            else if (std::strcmp(kind, "subst") == 0)
+                ++uq_subst_facts;
+        }
         return true;
     }
 
@@ -4208,6 +4286,36 @@ struct Prepass::Impl
         return static_cast<std::size_t>(std::unique(vs.begin(), vs.end()) - vs.begin());
     }
 
+    // r = 0 (mod n) in one atom holds at every value the bounds of the atom
+    // leave (at most two): the bounds imply it (z^2 - z for z in [0, 1]).
+    bool uq_bound_implied(const Poly &r, const mpz_class &n)
+    {
+        int v = -1;
+        for (const auto &[mono, coeff] : r)
+            for (int u : mono)
+            {
+                if (v >= 0 && u != v)
+                    return false;
+                v = u;
+            }
+        if (v < 0 || !bounded[v] || bounds[v].hi - bounds[v].lo > 1)
+            return false;
+        for (mpz_class x = bounds[v].lo; x <= bounds[v].hi; ++x)
+        {
+            mpz_class sum = 0;
+            for (const auto &[mono, coeff] : r)
+            {
+                mpz_class t = coeff;
+                for (std::size_t i = 0; i < mono.size(); ++i)
+                    t *= x;
+                sum += t;
+            }
+            if (!mpz_divisible_p(sum.get_mpz_t(), n.get_mpz_t()))
+                return false;
+        }
+        return true;
+    }
+
     // ---- Groebner lifting (spec 3.4) ------------------------------------------
 
     struct Stage
@@ -4219,6 +4327,7 @@ struct Prepass::Impl
         std::vector<std::size_t> global;      // index of the global block, if any
         std::vector<std::vector<Poly>> per_block;
         bool computed = false;
+        std::size_t skipped_implied = 0; // facts left out with --range-lift-gb-skip-implied
     };
 
     // The ideals for modulus n on the current facts.
@@ -4226,19 +4335,37 @@ struct Prepass::Impl
     {
         Stage st;
         st.n = n;
+        // --range-lift-gb-skip-implied: a fact in one atom that the bounds of
+        // the atom imply adds nothing to the ideal that the bounds do not give,
+        // and next to a bit sum it is what makes the basis expensive
+        const auto implied = [&](const Poly &p)
+        { return opt.uniq_gb_skip_implied && uq_bound_implied(reduce_mod(p, n), n); };
+        std::size_t skipped_implied = 0;
         for (const Fact &f : eqs)
         {
+            if (implied(f.poly))
+            {
+                ++skipped_implied;
+                continue;
+            }
             st.pool.push_back(&f);
             st.integer.push_back(true);
         }
         for (const ModFact &m : mods)
             if (mpz_divisible_p(m.n.get_mpz_t(), n.get_mpz_t()))
             {
+                if (implied(m.fact.poly))
+                {
+                    ++skipped_implied;
+                    continue;
+                }
                 st.pool.push_back(&m.fact);
                 st.integer.push_back(false);
             }
+        st.skipped_implied = skipped_implied;
         auto cached = stage_cache.find(n);
-        if (cached != stage_cache.end() && cached->second.pool_size == st.pool.size())
+        if (cached != stage_cache.end() && cached->second.pool_size == st.pool.size() &&
+            cached->second.skipped_implied == skipped_implied)
         {
             st.blocks = cached->second.blocks;
             st.per_block = cached->second.per_block;
@@ -4345,6 +4472,7 @@ struct Prepass::Impl
                 continue;
             CachedStage &c = stage_cache[st->n];
             c.pool_size = st->pool.size();
+            c.skipped_implied = st->skipped_implied;
             c.blocks = st->blocks;
             c.per_block = st->per_block;
         }
@@ -4748,6 +4876,2825 @@ struct Prepass::Impl
         return fresh;
     }
 
+    // ---- bit uniqueness -------------------------------------------------------
+    // Named after the main case: equal bit sums give equal bits. The rules:
+    // alias classes, radix split, linear elimination, small Groebner blocks.
+    // Like the rest of the prepass, everything here derives integer equalities
+    // that hold in every model of the top-level facts. Nothing of it runs
+    // without one of --range-lift-linear, -radix, -alias, -small-gb.
+
+    bool uq_enabled() const
+    {
+        return opt.uniq_linear || opt.uniq_radix || opt.uniq_alias || opt.uniq_small_gb || opt.uniq_defs ||
+               opt.uniq_products || opt.uniq_or_split;
+    }
+
+    // Alias classes: atoms equal by an integer fact a*x - a*y = 0; the smallest
+    // atom id of a class represents it. Without --range-lift-alias every atom
+    // is its own class.
+    std::vector<int> uq_rep;
+
+    int uq_find(int v)
+    {
+        while (uq_rep[v] != v)
+            v = uq_rep[v] = uq_rep[uq_rep[v]];
+        return v;
+    }
+
+    void uq_classes()
+    {
+        uq_rep.resize(atom_term.size());
+        for (std::size_t v = 0; v < uq_rep.size(); ++v)
+            uq_rep[v] = static_cast<int>(v);
+        if (!opt.uniq_alias)
+            return;
+        for (const Fact &f : eqs)
+        {
+            const Poly &p = f.poly;
+            if (p.size() == 2 && p.begin()->first.size() == 1 &&
+                std::next(p.begin())->first.size() == 1 &&
+                p.begin()->second == -std::next(p.begin())->second)
+            {
+                const int a = uq_find(p.begin()->first[0]);
+                const int b = uq_find(std::next(p.begin())->first[0]);
+                if (a != b)
+                    uq_rep[std::max(a, b)] = std::min(a, b);
+            }
+        }
+    }
+
+    // p over the class representatives, with every atom whose bounds are one
+    // value replaced by that value: the same value as p in every model.
+    // (Without --range-lift-alias: p.) uq_classes() must have run.
+    Poly uq_rewrite(const Poly &p)
+    {
+        if (!opt.uniq_alias)
+            return p;
+        Poly r;
+        for (const auto &[mono, coeff] : p)
+        {
+            mpz_class c = coeff;
+            Mono m;
+            for (int v : mono)
+            {
+                const int u = uq_find(v);
+                if (bounded[u] && bounds[u].lo == bounds[u].hi)
+                    c *= bounds[u].lo;
+                else
+                    m.push_back(u);
+            }
+            if (c == 0)
+                continue;
+            std::sort(m.begin(), m.end());
+            const auto it = r.find(m);
+            if (it == r.end())
+                r.emplace(std::move(m), std::move(c));
+            else
+            {
+                it->second += c;
+                if (it->second == 0)
+                    r.erase(it);
+            }
+        }
+        return r;
+    }
+
+    // p divided by the gcd of its coefficients, the first coefficient positive.
+    static Poly uq_primitive(const Poly &p)
+    {
+        if (p.empty())
+            return p;
+        mpz_class g = 0;
+        for (const auto &[mono, coeff] : p)
+            mpz_gcd(g.get_mpz_t(), g.get_mpz_t(), coeff.get_mpz_t());
+        if (p.begin()->second < 0)
+            g = -g;
+        Poly r;
+        for (const auto &[mono, coeff] : p)
+        {
+            mpz_class q;
+            mpz_divexact(q.get_mpz_t(), coeff.get_mpz_t(), g.get_mpz_t());
+            r.emplace(mono, std::move(q));
+        }
+        return r;
+    }
+
+    // Radix split. An integer fact E = sum c_i*t_i + c0 = 0 and
+    // m > 1: with low = the terms whose c_i is not a multiple of m, E = 0
+    // gives low = -c0 (mod m). If exactly one value u of that class lies in the
+    // range of low, then low - u = 0 and (E - (low - u)) / m = 0; if none does,
+    // the facts have no model. The candidates for m: the gcd of the
+    // coefficients of magnitude >= x, for each magnitude x that occurs.
+    // Equal bit sums give equal bits this way, one bit per split.
+    bool uq_radix(std::unordered_set<std::string> &known)
+    {
+        bool fresh = false;
+        for (std::size_t k = 0; k < eqs.size() && !contradiction; ++k)
+        {
+            if (lifted.size() >= opt.max_facts)
+                break;
+            const Poly q = uq_primitive(uq_rewrite(eqs[k].poly));
+            if (q.empty())
+                continue;
+            if (poly_constant(q))
+            {
+                contradiction = true; // a non-zero constant is 0
+                break;
+            }
+            if (opt.bitsum_lift_only && !bitsum_form(q))
+                continue; // only the bit sums of CAV'24's extraProp
+            if (!exact_interval_cheap(q))
+                continue;
+            mpz_class c0 = 0;
+            std::vector<mpz_class> mags;
+            for (const auto &[mono, coeff] : q)
+            {
+                if (mono.empty())
+                    c0 = coeff;
+                else
+                    mags.push_back(abs_value(coeff));
+            }
+            std::sort(mags.begin(), mags.end());
+            mags.erase(std::unique(mags.begin(), mags.end()), mags.end());
+            mpz_class content = 0;
+            for (const mpz_class &a : mags)
+                mpz_gcd(content.get_mpz_t(), content.get_mpz_t(), a.get_mpz_t());
+            if (content > 1)
+            {
+                // q is primitive, so the content does not divide c0
+                contradiction = true;
+                break;
+            }
+            std::vector<mpz_class> tried;
+            for (std::size_t j = 1; j < mags.size(); ++j)
+            {
+                mpz_class m = 0;
+                for (std::size_t i = j; i < mags.size(); ++i)
+                    mpz_gcd(m.get_mpz_t(), m.get_mpz_t(), mags[i].get_mpz_t());
+                if (m <= 1 || std::find(tried.begin(), tried.end(), m) != tried.end())
+                    continue;
+                tried.push_back(m);
+                Poly low, high;
+                for (const auto &[mono, coeff] : q)
+                {
+                    if (mono.empty())
+                        continue;
+                    if (mpz_divisible_p(coeff.get_mpz_t(), m.get_mpz_t()))
+                    {
+                        mpz_class h;
+                        mpz_divexact(h.get_mpz_t(), coeff.get_mpz_t(), m.get_mpz_t());
+                        high.emplace(mono, std::move(h));
+                    }
+                    else
+                        low.emplace(mono, coeff);
+                }
+                const Interval iv = poly_interval(low, bounds);
+                // the smallest value >= iv.lo that is -c0 modulo m
+                mpz_class shift = -c0 - iv.lo;
+                mpz_fdiv_r(shift.get_mpz_t(), shift.get_mpz_t(), m.get_mpz_t());
+                const mpz_class u = iv.lo + shift;
+                if (u > iv.hi)
+                {
+                    contradiction = true; // no value of low is -c0 modulo m
+                    break;
+                }
+                if (u + m <= iv.hi)
+                    continue; // more than one value
+                if (u != 0)
+                    low.emplace(Mono{}, -u);
+                mpz_class rest = c0 + u;
+                mpz_divexact(rest.get_mpz_t(), rest.get_mpz_t(), m.get_mpz_t());
+                if (rest != 0)
+                    high.emplace(Mono{}, rest);
+                const bool a = add("radix", 0, low, known);
+                const bool b = add("radix", 0, high, known);
+                fresh |= a || b;
+                break;
+            }
+        }
+        return fresh;
+    }
+
+    // One column per monomial of the rewritten polynomials.
+    struct UqColumns
+    {
+        std::map<Mono, int> id;
+        std::vector<Mono> mono;
+
+        int of(const Mono &m)
+        {
+            const auto it = id.find(m);
+            if (it != id.end())
+                return it->second;
+            const int k = static_cast<int>(mono.size());
+            id.emplace(m, k);
+            mono.push_back(m);
+            return k;
+        }
+    };
+    using UqRow = std::map<int, mpz_class>; // column (-1: the constant) -> coefficient
+
+    static mpz_class uq_centered(const mpz_class &c, const mpz_class &n)
+    {
+        mpz_class r;
+        mpz_fdiv_r(r.get_mpz_t(), c.get_mpz_t(), n.get_mpz_t());
+        if (r > n / 2)
+            r -= n;
+        return r;
+    }
+
+    // false: p has a monomial of degree > 1, which is a column only with
+    // --range-lift-alias
+    bool uq_row(const Poly &p, const mpz_class &n, UqColumns &cols, UqRow &r)
+    {
+        if (!opt.uniq_alias)
+            for (const auto &[mono, coeff] : p)
+                if (mono.size() > 1)
+                    return false;
+        for (const auto &[mono, coeff] : p)
+        {
+            mpz_class c = uq_centered(coeff, n);
+            if (c != 0)
+                r[mono.empty() ? -1 : cols.of(mono)] = std::move(c);
+        }
+        return true;
+    }
+
+    static Poly uq_poly(const UqRow &r, const UqColumns &cols)
+    {
+        Poly p;
+        for (const auto &[c, coeff] : r)
+            p.emplace(c < 0 ? Mono{} : cols.mono[c], coeff);
+        return p;
+    }
+
+    // Linear elimination. Rows: the integer facts and
+    // the congruences not lifted yet, modulo n. The columns are eliminated in
+    // this order: monomials of degree >= 2, then atoms, the widest range first;
+    // an atom with fewer than uniq_elim_min_width + 1 values is not eliminated.
+    // A pivot row is taken out; every other row with the column becomes
+    // a*row - b*pivot for the smallest integers a, b that cancel the column.
+    // A changed row is an integer combination of facts reduced modulo n, so
+    // it is 0 modulo n in every model; when its range lies in (-n, n) it is 0
+    // over the integers (Lemma 1), a new fact. This finds S1 - S2 = 0 from
+    // S1 = a + b and S2 = a + b (mod n), which no single congruence gives.
+    // Two pivot rows c*x + E and c'*y + E' with E/c = E'/c' modulo n give
+    // x - y = 0 (mod n): two atoms defined by the same expression.
+    bool uq_linear(const mpz_class &n, const std::vector<std::size_t> &pending,
+                   std::unordered_set<std::string> &known)
+    {
+        UqColumns cols;
+        std::vector<UqRow> rows;
+        bool fresh = false;
+        // Two rows that are equal up to one atom each, with coefficient 1 or -1
+        // (x in one row, y in the other): x - y = 0 (mod n). Two atoms defined
+        // by the same expression are found here whatever the order of the
+        // elimination below is. A new fact x - y = 0 joins the two classes at
+        // once and the rows are built again, until nothing is found: a chain
+        // of definitions (each one equal only after the one before) costs one
+        // rebuild of the rows per link, not one pass of the whole stage.
+        std::size_t def_work = 0;
+        constexpr std::size_t max_def_work = 200000000;
+        for (;;)
+        {
+            cols = UqColumns();
+            rows.clear();
+            const auto take = [&](const Poly &p)
+            {
+                UqRow r;
+                if (uq_row(uq_rewrite(p), n, cols, r) && !r.empty())
+                    rows.push_back(std::move(r));
+            };
+            for (const Fact &f : eqs)
+                take(f.poly);
+            for (std::size_t i : pending)
+                if (mpz_divisible_p(mods[i].n.get_mpz_t(), n.get_mpz_t()))
+                    take(mods[i].fact.poly);
+            if (!opt.uniq_alias)
+                break; // without the classes, a second look at the same rows finds nothing new
+            std::map<std::string, std::vector<int>> defs; // the rest of the row -> atoms
+            for (const UqRow &r : rows)
+                for (const auto &[c, coeff] : r)
+                {
+                    if (c < 0 || cols.mono[c].size() != 1 || abs_value(coeff) != 1)
+                        continue;
+                    def_work += r.size();
+                    if (def_work > max_def_work)
+                        break;
+                    std::string key;
+                    for (const auto &[u, other] : r)
+                    {
+                        if (u == c)
+                            continue;
+                        mpz_class v = other * coeff; // the row scaled so that the atom has coefficient 1
+                        mpz_fdiv_r(v.get_mpz_t(), v.get_mpz_t(), n.get_mpz_t());
+                        key += std::to_string(u);
+                        key += ':';
+                        key += v.get_str();
+                        key += ';';
+                    }
+                    std::vector<int> &atoms = defs[key];
+                    if (std::find(atoms.begin(), atoms.end(), c) == atoms.end())
+                        atoms.push_back(c);
+                }
+            bool joined = false;
+            for (const auto &[key, atoms] : defs)
+                for (std::size_t j = 1; j < atoms.size() && lifted.size() < opt.max_facts; ++j)
+                {
+                    const int x = cols.mono[atoms[0]][0], y = cols.mono[atoms[j]][0];
+                    Poly p;
+                    p.emplace(Mono{x}, mpz_class(1));
+                    p.emplace(Mono{y}, mpz_class(-1));
+                    if (inside_mod(p, n) && add("linear", n, p, known))
+                    {
+                        fresh = joined = true;
+                        const int a = uq_find(x), b = uq_find(y);
+                        if (a != b)
+                            uq_rep[std::max(a, b)] = std::min(a, b);
+                    }
+                }
+            if (!joined || def_work > max_def_work || over_budget())
+                break;
+        }
+        std::vector<std::set<std::size_t>> col(cols.mono.size());
+        for (std::size_t k = 0; k < rows.size(); ++k)
+            for (const auto &[c, coeff] : rows[k])
+                if (c >= 0)
+                    col[c].insert(k);
+        struct Entry
+        {
+            int cls;
+            mpz_class width;
+            std::size_t degree;
+            int column;
+        };
+        std::vector<Entry> order;
+        const mpz_class min_width(static_cast<unsigned long>(opt.uniq_elim_min_width));
+        for (std::size_t c = 0; c < cols.mono.size(); ++c)
+        {
+            if (col[c].empty())
+                continue;
+            const Mono &m = cols.mono[c];
+            const Interval t = term_interval(m, mpz_class(1), bounds);
+            mpz_class width = t.hi - t.lo;
+            if (m.size() == 1 && width < min_width)
+                continue;
+            order.push_back({m.size() > 1 ? 0 : 1, std::move(width), m.size(), static_cast<int>(c)});
+        }
+        std::sort(order.begin(), order.end(),
+                  [](const Entry &a, const Entry &b)
+                  {
+                      if (a.cls != b.cls)
+                          return a.cls < b.cls;
+                      if (a.width != b.width)
+                          return a.width > b.width;
+                      if (a.degree != b.degree)
+                          return a.degree > b.degree;
+                      return a.column < b.column;
+                  });
+        std::size_t work = 0;
+        constexpr std::size_t max_work = 20000000;
+        std::vector<std::pair<int, std::size_t>> pivots; // column, row
+        for (const Entry &e : order)
+        {
+            const int c = e.column;
+            if (col[c].empty())
+                continue;
+            if (contradiction || work > max_work || over_budget())
+                break;
+            std::size_t best = rows.size();
+            for (std::size_t k : col[c])
+            {
+                if (best == rows.size())
+                {
+                    best = k;
+                    continue;
+                }
+                const mpz_class a = abs_value(rows[k].at(c));
+                const mpz_class b = abs_value(rows[best].at(c));
+                const bool unit_a = a == 1, unit_b = b == 1;
+                if (unit_a != unit_b ? unit_a : (a != b ? a < b : rows[k].size() < rows[best].size()))
+                    best = k;
+            }
+            const UqRow pivot = rows[best];
+            const mpz_class cp = pivot.at(c);
+            const std::vector<std::size_t> others(col[c].begin(), col[c].end());
+            for (const auto &[u, coeff] : pivot)
+                if (u >= 0)
+                    col[u].erase(best);
+            pivots.emplace_back(c, best);
+            for (std::size_t k : others)
+            {
+                if (k == best)
+                    continue;
+                UqRow &r = rows[k];
+                const mpz_class ct = r.at(c);
+                mpz_class g;
+                mpz_gcd(g.get_mpz_t(), cp.get_mpz_t(), ct.get_mpz_t());
+                mpz_class a = cp / g, b = ct / g;
+                if (a < 0)
+                {
+                    a = -a;
+                    b = -b;
+                }
+                UqRow next;
+                for (const auto &[u, coeff] : r)
+                    next[u] = coeff * a;
+                for (const auto &[u, coeff] : pivot)
+                    next[u] -= b * coeff;
+                for (auto it = next.begin(); it != next.end();)
+                {
+                    it->second = uq_centered(it->second, n);
+                    if (it->second == 0)
+                        it = next.erase(it);
+                    else
+                        ++it;
+                }
+                for (const auto &[u, coeff] : r)
+                    if (u >= 0 && !next.count(u))
+                        col[u].erase(k);
+                for (const auto &[u, coeff] : next)
+                    if (u >= 0 && !r.count(u))
+                        col[u].insert(k);
+                work += r.size() + pivot.size();
+                r = std::move(next);
+                if (r.empty())
+                    continue;
+                if (r.size() == 1 && r.begin()->first == -1)
+                {
+                    contradiction = true; // a non-zero constant is 0 (mod n)
+                    break;
+                }
+                if (lifted.size() < opt.max_facts)
+                {
+                    const Poly p = uq_poly(r, cols);
+                    if (inside_mod(p, n))
+                        fresh |= add("linear", n, p, known);
+                }
+            }
+        }
+        if (contradiction)
+            return true;
+        std::map<std::string, std::vector<int>> same; // E/c -> pivot columns
+        for (const auto &[c, k] : pivots)
+        {
+            if (cols.mono[c].size() != 1)
+                continue;
+            mpz_class inv;
+            if (mpz_invert(inv.get_mpz_t(), rows[k].at(c).get_mpz_t(), n.get_mpz_t()) == 0)
+                continue;
+            std::string key;
+            for (const auto &[u, coeff] : rows[k])
+            {
+                if (u == c)
+                    continue;
+                mpz_class v = coeff * inv;
+                mpz_fdiv_r(v.get_mpz_t(), v.get_mpz_t(), n.get_mpz_t());
+                key += std::to_string(u);
+                key += ':';
+                key += v.get_str();
+                key += ';';
+            }
+            same[key].push_back(c);
+        }
+        for (const auto &[key, columns] : same)
+            for (std::size_t j = 1; j < columns.size() && lifted.size() < opt.max_facts; ++j)
+            {
+                Poly p;
+                p.emplace(cols.mono[columns[0]], mpz_class(1));
+                p.emplace(cols.mono[columns[j]], mpz_class(-1));
+                if (inside_mod(p, n))
+                    fresh |= add("linear", n, p, known);
+            }
+        return fresh;
+    }
+
+    // reduces_to_zero() on the polynomials rewritten with the alias classes and
+    // the fixed atoms, with one column per monomial: a negated
+    // congruence between two outputs is refuted once the outputs are products
+    // of atoms known to be equal.
+    bool uq_zero(const Poly &target, const mpz_class &n)
+    {
+        uq_classes();
+        UqColumns cols;
+        const auto to_row = [&](const Poly &p, UqRow &r)
+        {
+            for (const auto &[mono, coeff] : uq_rewrite(p))
+            {
+                mpz_class c;
+                mpz_fdiv_r(c.get_mpz_t(), coeff.get_mpz_t(), n.get_mpz_t());
+                if (c != 0)
+                    r[mono.empty() ? -1 : cols.of(mono)] = std::move(c);
+            }
+        };
+        UqRow d;
+        to_row(target, d);
+        if (d.empty())
+            return true; // zero after the rewriting
+        std::vector<UqRow> rows;
+        const auto take = [&](const Poly &p)
+        {
+            UqRow r;
+            to_row(p, r);
+            if (!r.empty())
+                rows.push_back(std::move(r));
+        };
+        for (const Fact &f : aux_eqs)
+            take(f.poly);
+        for (const Fact &f : eqs)
+            take(f.poly);
+        for (const ModFact &m : mods)
+            if (mpz_divisible_p(m.n.get_mpz_t(), n.get_mpz_t()))
+                take(m.fact.poly);
+        std::vector<std::set<std::size_t>> col(cols.mono.size());
+        for (std::size_t k = 0; k < rows.size(); ++k)
+            for (const auto &[v, c] : rows[k])
+                if (v >= 0)
+                    col[v].insert(k);
+        using Entry = std::pair<std::size_t, int>; // column count, column
+        std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> queue;
+        for (std::size_t v = 0; v < col.size(); ++v)
+            if (!col[v].empty())
+                queue.push({col[v].size(), static_cast<int>(v)});
+        std::vector<std::pair<int, std::size_t>> basis; // pivot column, row
+        std::vector<char> pivoted(col.size(), 0);
+        std::size_t work = 0;
+        constexpr std::size_t max_work = 20000000;
+        while (!queue.empty())
+        {
+            const auto [count, v] = queue.top();
+            queue.pop();
+            if (pivoted[v] || col[v].empty())
+                continue;
+            if (col[v].size() != count)
+            {
+                queue.push({col[v].size(), v});
+                continue;
+            }
+            std::size_t best = rows.size();
+            for (std::size_t k : col[v])
+            {
+                mpz_class g;
+                mpz_gcd(g.get_mpz_t(), rows[k].at(v).get_mpz_t(), n.get_mpz_t());
+                if (g == 1 && (best == rows.size() || rows[k].size() < rows[best].size()))
+                    best = k;
+            }
+            if (best == rows.size())
+                continue; // no unit coefficient: not a pivot
+            mpz_class inv;
+            mpz_invert(inv.get_mpz_t(), rows[best].at(v).get_mpz_t(), n.get_mpz_t());
+            const UqRow pivot = rows[best];
+            const std::vector<std::size_t> others(col[v].begin(), col[v].end());
+            for (std::size_t k : others)
+            {
+                if (k == best)
+                    continue;
+                UqRow &r = rows[k];
+                mpz_class factor = r.at(v) * inv;
+                mpz_fdiv_r(factor.get_mpz_t(), factor.get_mpz_t(), n.get_mpz_t());
+                for (const auto &[u, c] : pivot)
+                {
+                    auto it = r.find(u);
+                    mpz_class next = (it == r.end() ? mpz_class(0) : it->second) - factor * c;
+                    mpz_fdiv_r(next.get_mpz_t(), next.get_mpz_t(), n.get_mpz_t());
+                    if (next == 0)
+                    {
+                        if (it != r.end())
+                        {
+                            r.erase(it);
+                            if (u >= 0)
+                                col[u].erase(k);
+                        }
+                    }
+                    else if (it == r.end())
+                    {
+                        r.emplace(u, std::move(next));
+                        if (u >= 0)
+                            col[u].insert(k);
+                    }
+                    else
+                        it->second = std::move(next);
+                }
+                work += pivot.size();
+                if (r.size() == 1 && r.begin()->first == -1)
+                    return true; // the facts alone have no solution mod n
+            }
+            for (const auto &[u, c] : pivot)
+                if (u >= 0)
+                {
+                    col[u].erase(best);
+                    if (!col[u].empty() && !pivoted[u])
+                        queue.push({col[u].size(), u});
+                }
+            pivoted[v] = 1;
+            basis.emplace_back(v, best);
+            if (work > max_work)
+                return false;
+        }
+        for (const auto &[v, k] : basis)
+        {
+            const auto it = d.find(v);
+            if (it == d.end())
+                continue;
+            const UqRow &pivot = rows[k];
+            mpz_class inv;
+            mpz_invert(inv.get_mpz_t(), pivot.at(v).get_mpz_t(), n.get_mpz_t());
+            mpz_class factor = it->second * inv;
+            mpz_fdiv_r(factor.get_mpz_t(), factor.get_mpz_t(), n.get_mpz_t());
+            for (const auto &[u, c] : pivot)
+            {
+                auto jt = d.find(u);
+                mpz_class next = (jt == d.end() ? mpz_class(0) : jt->second) - factor * c;
+                mpz_fdiv_r(next.get_mpz_t(), next.get_mpz_t(), n.get_mpz_t());
+                if (next == 0)
+                {
+                    if (jt != d.end())
+                        d.erase(jt);
+                }
+                else if (jt == d.end())
+                    d.emplace(u, std::move(next));
+                else
+                    jt->second = std::move(next);
+            }
+        }
+        return d.empty();
+    }
+
+    // Groebner bases of small blocks. Generators: the
+    // congruences not lifted yet and the non-linear integer facts, rewritten,
+    // without those the bounds imply (a bit constraint next to a bit sum is
+    // what makes the basis of a whole block expensive). Blocks: the connected
+    // components (shared atoms) of the generators with at most T terms, T
+    // running through the term counts that occur, smallest first; a larger T
+    // only when the smaller ones gave nothing. The candidates of a block are
+    // kept, and filtered again with the current bounds on a later call.
+    std::map<std::string, std::vector<Poly>> uq_gb_cache; // block -> candidates
+    double uq_gb_spent = 0;
+
+    bool uq_small_gb(const mpz_class &n, const std::vector<std::size_t> &pending,
+                     std::unordered_set<std::string> &known)
+    {
+        std::deque<Fact> gens;
+        const auto take = [&](const Poly &p, bool integer)
+        {
+            Poly r = reduce_mod(uq_rewrite(p), n);
+            if (r.empty())
+                return;
+            if (poly_constant(r))
+            {
+                contradiction = true; // a non-zero constant is 0 (mod n)
+                return;
+            }
+            if (integer && std::all_of(r.begin(), r.end(), [](const auto &t) { return t.first.size() <= 1; }))
+                return; // linear integer facts are left to the elimination
+            if (uq_bound_implied(r, n))
+                return;
+            gens.push_back(make_fact(std::move(r)));
+        };
+        for (std::size_t i : pending)
+            if (mpz_divisible_p(mods[i].n.get_mpz_t(), n.get_mpz_t()))
+                take(mods[i].fact.poly, false);
+        for (const Fact &f : eqs)
+            take(f.poly, true);
+        if (contradiction)
+            return true;
+        std::vector<std::size_t> sizes;
+        for (const Fact &f : gens)
+            sizes.push_back(f.poly.size());
+        std::sort(sizes.begin(), sizes.end());
+        sizes.erase(std::unique(sizes.begin(), sizes.end()), sizes.end());
+        if (sizes.size() > opt.uniq_gb_tiers)
+        {
+            sizes.resize(opt.uniq_gb_tiers);
+            sizes.push_back(std::numeric_limits<std::size_t>::max());
+        }
+        bool fresh = false;
+        for (std::size_t limit : sizes)
+        {
+            // connected components of the generators with at most `limit` terms
+            std::vector<int> part;
+            for (std::size_t k = 0; k < gens.size(); ++k)
+                if (gens[k].poly.size() <= limit)
+                    part.push_back(static_cast<int>(k));
+            std::vector<int> parent(part.size());
+            for (std::size_t i = 0; i < part.size(); ++i)
+                parent[i] = static_cast<int>(i);
+            const auto find = [&](int i)
+            {
+                while (parent[i] != i)
+                    i = parent[i] = parent[parent[i]];
+                return i;
+            };
+            std::unordered_map<int, int> owner; // atom -> an index into part
+            for (std::size_t i = 0; i < part.size(); ++i)
+                for (int v : gens[part[i]].vars)
+                {
+                    const auto [it, is_new] = owner.emplace(v, static_cast<int>(i));
+                    if (!is_new)
+                        parent[find(static_cast<int>(i))] = find(it->second);
+                }
+            std::map<int, std::vector<const Fact *>> comps;
+            for (std::size_t i = 0; i < part.size(); ++i)
+                comps[find(static_cast<int>(i))].push_back(&gens[part[i]]);
+            for (const auto &[root, block] : comps)
+            {
+                if (block.size() < 2 || var_count(block) > opt.max_gb_vars || contradiction)
+                    continue;
+                std::vector<std::string> keys;
+                for (const Fact *f : block)
+                    keys.push_back(normal_key(f->poly));
+                std::sort(keys.begin(), keys.end());
+                std::string sig = n.get_str();
+                for (const std::string &key : keys)
+                {
+                    sig += '|';
+                    sig += key;
+                }
+                auto cached = uq_gb_cache.find(sig);
+                if (cached == uq_gb_cache.end())
+                {
+                    if (uq_gb_spent >= opt.uniq_gb_total || over_budget())
+                        continue;
+                    const auto t0 = clk::now();
+                    std::vector<std::vector<Poly>> result =
+                        candidates({block}, n, left(std::min(opt.uniq_gb_timeout, opt.uniq_gb_total - uq_gb_spent)));
+                    uq_gb_spent += std::chrono::duration<double>(clk::now() - t0).count();
+                    ++stats.uniq_gb_blocks;
+                    cached = uq_gb_cache.emplace(std::move(sig), std::move(result[0])).first;
+                }
+                for (const Poly &g : cached->second)
+                {
+                    const Poly r = reduce_mod(g, n);
+                    if (r.empty())
+                        continue;
+                    if (poly_constant(r))
+                    {
+                        contradiction = true; // the block has no solution mod n
+                        break;
+                    }
+                    root_bound(r, n);
+                    if (lifted.size() < opt.max_facts && inside_mod(r, n))
+                        fresh |= add("small-gb", n, r, known);
+                }
+            }
+            if (fresh || contradiction)
+                return true;
+        }
+        return false;
+    }
+
+    // ---- disjunctions of congruences in one atom --------------------------------
+    // (or D1 ... Dk) at the top level with every Di a congruence: a native
+    // (= (mod T n) 0) / (= 0 (mod T n)), or an eqmodP1 atom with a constant
+    // modulus. Collected with --range-lift-or-domains.
+    std::vector<std::vector<std::pair<Poly, mpz_class>>> uq_or_mods;
+
+    void uq_collect_or(const z3::expr &g, std::vector<std::vector<std::pair<Poly, mpz_class>>> &out)
+    {
+        std::vector<std::pair<Poly, mpz_class>> parts;
+        for (unsigned i = 0; i < g.num_args(); ++i)
+        {
+            const z3::expr d = g.arg(i);
+            if (!d.is_app())
+                return;
+            if (eqmod_arity(d) == 1)
+            {
+                const std::optional<mpz_class> n = eqmod_modulus(d, 1);
+                if (!n || *n < 2)
+                    return;
+                Poly p = poly_of(d.arg(0));
+                add_scaled(p, poly_of(d.arg(1)), -1);
+                parts.emplace_back(std::move(p), *n);
+                continue;
+            }
+            if (d.decl().decl_kind() != Z3_OP_EQ || d.num_args() != 2)
+                return;
+            bool found = false;
+            for (unsigned side = 0; side < 2 && !found; ++side)
+            {
+                const z3::expr m = d.arg(side);
+                const z3::expr z = d.arg(1 - side);
+                if (!z.is_numeral() || !z.get_sort().is_int() || numeral_value(z) != 0)
+                    continue;
+                if (!m.is_app() || m.decl().decl_kind() != Z3_OP_MOD || m.num_args() != 2 ||
+                    !m.arg(1).is_numeral())
+                    continue;
+                const mpz_class n = numeral_value(m.arg(1));
+                if (n < 2)
+                    continue;
+                const Poly *p = nullptr;
+                if (!poly_of_limited(m.arg(0), p))
+                    return;
+                parts.emplace_back(*p, n);
+                found = true;
+            }
+            if (!found)
+                return;
+        }
+        if (!parts.empty())
+            out.push_back(std::move(parts));
+    }
+
+    // One of the congruences of a disjunction holds. When each of them, after
+    // the rewriting, is a non-zero constant (it never holds) or c*v + d with c
+    // a unit, all for the same atom v, then v lies in one of the classes
+    // -d/c: the smallest and the largest such value in the bounds of v are new
+    // bounds, as in root_bound(). No value: the facts have no model.
+    // uq_classes() must have run.
+    bool uq_or_domains()
+    {
+        bool changed = false;
+        for (const std::vector<std::pair<Poly, mpz_class>> &disj : uq_or_mods)
+        {
+            if (contradiction)
+                break;
+            int v = -1;
+            bool usable = true;
+            std::vector<std::pair<mpz_class, mpz_class>> classes; // residue, modulus
+            for (const auto &[poly, n] : disj)
+            {
+                const Poly r = reduce_mod(uq_rewrite(poly), n);
+                if (r.empty())
+                {
+                    usable = false; // this congruence always holds: nothing follows
+                    break;
+                }
+                if (poly_constant(r))
+                    continue; // this one never holds
+                int a = -1;
+                mpz_class c1 = 0, c0 = 0;
+                for (const auto &[mono, coeff] : r)
+                {
+                    if (mono.empty())
+                        c0 = coeff;
+                    else if (mono.size() == 1 && (a < 0 || a == mono[0]))
+                    {
+                        a = mono[0];
+                        c1 = coeff;
+                    }
+                    else
+                        usable = false;
+                }
+                mpz_class inv;
+                if (!usable || a < 0 || (v >= 0 && a != v) ||
+                    mpz_invert(inv.get_mpz_t(), c1.get_mpz_t(), n.get_mpz_t()) == 0)
+                {
+                    usable = false;
+                    break;
+                }
+                v = a;
+                classes.emplace_back(mod_of(-c0 * inv, n), n);
+            }
+            if (!usable)
+                continue;
+            if (v < 0)
+            {
+                contradiction = true; // every congruence of the disjunction is false
+                break;
+            }
+            if (opt.uniq_or_bits_only &&
+                !std::all_of(classes.begin(), classes.end(),
+                             [](const auto &c) { return c.first == 0 || c.first == 1; }))
+                continue; // --range-lift-or-bits: only x = 0 or x = 1
+            if (!bounded[v])
+                continue;
+            const Interval cur = bounds[v];
+            std::optional<mpz_class> lo, hi;
+            for (const auto &[residue, n] : classes)
+            {
+                const mpz_class first = cur.lo + mod_of(residue - cur.lo, n);
+                const mpz_class last = cur.hi - mod_of(cur.hi - residue, n);
+                if (first > cur.hi)
+                    continue;
+                if (!lo || first < *lo)
+                    lo = first;
+                if (!hi || last > *hi)
+                    hi = last;
+            }
+            if (!lo)
+            {
+                contradiction = true;
+                break;
+            }
+            if (*lo != cur.lo || *hi != cur.hi)
+            {
+                bounds[v] = Interval{*lo, *hi};
+                bounds_changed = true;
+                ++stats.root_bounds;
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    // ---- model search ------------------------------------------------------------
+    // --range-lift-guess. Nothing here derives a fact: the result is either a
+    // model that was checked against every assertion, or nothing.
+    bool model_found = false;
+    std::vector<std::pair<z3::expr, z3::expr>> model_values; // constant, value
+    std::size_t guess_attempts = 0;
+    std::size_t guess_checked = 0; // complete assignments given to uq_verify
+    double guess_used = 0;
+    int uq_native_state = 0; // 0: not built; 1: usable; -1: not usable
+    // the assertions with every eqP / eqmodP1 atom written out over the integers
+    std::vector<z3::expr> uq_native_asserts;
+    std::vector<std::size_t> uq_native_order;
+
+    // A Poly term as an Int term: PConst t is t.
+    std::optional<z3::expr> uq_poly_int(const z3::expr &e, std::unordered_map<Z3_ast, z3::expr> &memo)
+    {
+        if (e.get_sort().is_int())
+            return e;
+        const auto it = memo.find(e);
+        if (it != memo.end())
+            return it->second;
+        if (!e.is_app())
+            return std::nullopt;
+        const std::string name = decl_name(e);
+        const unsigned n = e.num_args();
+        std::optional<z3::expr> r;
+        if (name == "PConst" && n == 1)
+        {
+            if (e.arg(0).get_sort().is_int())
+                r = e.arg(0);
+        }
+        else if (name == "PNeg" && n == 1)
+        {
+            const std::optional<z3::expr> a = uq_poly_int(e.arg(0), memo);
+            if (a)
+                r = -*a;
+        }
+        else if ((name == "PAdd" || name == "PSub" || name == "PMul") && n == 2)
+        {
+            const std::optional<z3::expr> a = uq_poly_int(e.arg(0), memo);
+            const std::optional<z3::expr> b = uq_poly_int(e.arg(1), memo);
+            if (a && b)
+                r = name == "PAdd" ? *a + *b : name == "PSub" ? *a - *b : *a * *b;
+        }
+        else if (name == "PPow" && n == 2)
+        {
+            unsigned k = 0;
+            const std::optional<z3::expr> a = uq_poly_int(e.arg(0), memo);
+            if (a && small_numeral(e.arg(1), max_power, k))
+            {
+                z3::expr prod = ctx.int_val(1);
+                for (unsigned i = 0; i < k; ++i)
+                    prod = prod * *a;
+                r = prod;
+            }
+        }
+        if (r)
+            memo.emplace(e, *r);
+        return r;
+    }
+
+    // e with (eqP A B) replaced by A = B over the integers and
+    // (eqmodP1 A B M), M a positive numeral, by (A - B) mod M = 0. Any other
+    // eqmodPk atom: not usable.
+    std::optional<z3::expr> uq_native(const z3::expr &e, std::unordered_map<Z3_ast, z3::expr> &memo,
+                                      std::unordered_map<Z3_ast, z3::expr> &poly_memo)
+    {
+        if (!e.is_app())
+            return std::nullopt;
+        if (!e.get_sort().is_bool())
+            return e; // the atoms in question are Boolean
+        const auto it = memo.find(e);
+        if (it != memo.end())
+            return it->second;
+        std::optional<z3::expr> r;
+        if (is_eqp(e))
+        {
+            const std::optional<z3::expr> a = uq_poly_int(e.arg(0), poly_memo);
+            const std::optional<z3::expr> b = uq_poly_int(e.arg(1), poly_memo);
+            if (a && b)
+                r = *a == *b;
+        }
+        else if (const unsigned k = eqmod_arity(e))
+        {
+            if (k == 1)
+            {
+                const std::optional<z3::expr> a = uq_poly_int(e.arg(0), poly_memo);
+                const std::optional<z3::expr> b = uq_poly_int(e.arg(1), poly_memo);
+                const std::optional<z3::expr> m = uq_poly_int(e.arg(2), poly_memo);
+                if (a && b && m)
+                {
+                    const z3::expr modulus = m->simplify();
+                    if (modulus.is_numeral() && numeral_value(modulus) >= 1)
+                        r = z3::mod(*a - *b, modulus) == 0;
+                }
+            }
+        }
+        else if (e.num_args() == 0)
+            r = e;
+        else
+        {
+            z3::expr_vector args(ctx);
+            bool changed = false;
+            bool ok = true;
+            for (unsigned i = 0; i < e.num_args() && ok; ++i)
+            {
+                const z3::expr arg = e.arg(i);
+                const std::optional<z3::expr> x = uq_native(arg, memo, poly_memo);
+                if (!x)
+                {
+                    ok = false;
+                    break;
+                }
+                changed |= static_cast<Z3_ast>(*x) != static_cast<Z3_ast>(arg);
+                args.push_back(*x);
+            }
+            if (ok)
+                r = changed ? e.decl()(args) : e;
+        }
+        if (r)
+            memo.emplace(e, *r);
+        return r;
+    }
+
+    bool uq_native_build()
+    {
+        std::unordered_map<Z3_ast, z3::expr> memo, poly_memo;
+        uq_native_asserts.clear();
+        for (const z3::expr &a : asserts)
+        {
+            const std::optional<z3::expr> n = uq_native(a, memo, poly_memo);
+            if (!n)
+                return false;
+            uq_native_asserts.push_back(*n);
+        }
+        return true;
+    }
+
+    // The assertions under the values val of the atoms (all of them, or those
+    // marked in `assigned`): the atoms are replaced by numerals and z3
+    // simplifies each assertion. All true: 1. One false: -1. Otherwise what is
+    // left (assertions with other constants - Boolean selectors, atoms without
+    // a value) goes to a solver: sat 1, unsat -1, unknown 0. With 1,
+    // model_values has a value for every constant.
+    int uq_check(const std::vector<mpz_class> &val, const std::vector<char> *assigned = nullptr)
+    {
+        ++guess_checked;
+        z3::expr_vector src(ctx), dst(ctx);
+        for (std::size_t v = 0; v < atom_term.size(); ++v)
+            if (!assigned || (*assigned)[v])
+            {
+                src.push_back(atom_term[v]);
+                dst.push_back(mk_num(ctx, val[v]));
+            }
+        // The assertions are looked at in the order uq_native_order; one that is
+        // false moves to the front (in a case analysis it is usually the same
+        // one, the negated property, that closes a case).
+        if (uq_native_order.size() != uq_native_asserts.size())
+        {
+            uq_native_order.resize(uq_native_asserts.size());
+            for (std::size_t i = 0; i < uq_native_order.size(); ++i)
+                uq_native_order[i] = i;
+        }
+        std::vector<z3::expr> rest;
+        for (std::size_t k = 0; k < uq_native_order.size(); ++k)
+        {
+            z3::expr copy = uq_native_asserts[uq_native_order[k]];
+            const z3::expr b = copy.substitute(src, dst).simplify();
+            if (b.is_true())
+                continue;
+            if (b.is_false())
+            {
+                std::rotate(uq_native_order.begin(), uq_native_order.begin() + static_cast<std::ptrdiff_t>(k),
+                            uq_native_order.begin() + static_cast<std::ptrdiff_t>(k) + 1);
+                return -1;
+            }
+            rest.push_back(b);
+        }
+        std::vector<std::pair<z3::expr, z3::expr>> values;
+        if (!rest.empty())
+        {
+            z3::solver s(ctx);
+            z3::params p(ctx);
+            p.set("timeout", 5000u);
+            s.set(p);
+            for (const z3::expr &b : rest)
+                s.add(b);
+            const z3::check_result r = s.check();
+            if (r == z3::unsat)
+                return -1;
+            if (r != z3::sat)
+                return 0;
+            const z3::model m = s.get_model();
+            for (unsigned i = 0; i < m.num_consts(); ++i)
+            {
+                const z3::func_decl d = m.get_const_decl(i);
+                // only the declared constants: the model also lists the 0-ary
+                // define-funs of the file that occur in what was left
+                if (d.decl_kind() != Z3_OP_UNINTERPRETED)
+                    continue;
+                values.emplace_back(d(), m.get_const_interp(d));
+            }
+        }
+        for (std::size_t v = 0; v < atom_term.size(); ++v)
+            if (!assigned || (*assigned)[v])
+                values.emplace_back(atom_term[v], mk_num(ctx, val[v]));
+        model_values = std::move(values);
+        found_val = val;
+        found_assigned = assigned ? *assigned : std::vector<char>(atom_term.size(), 1);
+        return 1;
+    }
+
+    bool uq_verify(const std::vector<mpz_class> &val)
+    {
+        return uq_check(val) == 1;
+    }
+
+    // The equations of the search: every congruence, and every integer fact
+    // taken modulo p. false: the preconditions do not hold (one prime modulus
+    // p for all congruences and negated congruences; every atom an Int
+    // constant with bounds inside [0, p); every eqP / eqmodPk atom of the
+    // assertions can be written out over the integers).
+    struct UqTerm
+    {
+        mpz_class c;
+        Mono m;
+    };
+    struct UqSystem
+    {
+        mpz_class p;
+        std::vector<std::vector<UqTerm>> eq, neq;
+        std::vector<std::vector<int>> occ; // atom -> equations
+        std::vector<char> in_negated;
+    };
+
+    bool uq_system(UqSystem &S)
+    {
+        if (mods.empty())
+            return false;
+        S.p = mods[0].n;
+        const mpz_class &p = S.p;
+        for (const ModFact &m : mods)
+            if (m.n != p)
+                return false;
+        for (const ModFact &m : negated)
+            if (m.n != p)
+                return false;
+        if (p < 2 || !is_prime(p))
+            return false;
+        const std::size_t count = atom_term.size();
+        for (std::size_t v = 0; v < count; ++v)
+            if (!bounded[v] || bounds[v].lo < 0 || bounds[v].hi >= p ||
+                !is_uninterpreted_const(atom_term[v]) || !atom_term[v].get_sort().is_int())
+                return false;
+        if (uq_native_state == 0)
+            uq_native_state = uq_native_build() ? 1 : -1;
+        if (uq_native_state < 0)
+            return false;
+        const auto terms_of = [&](const Poly &poly)
+        {
+            std::vector<UqTerm> ts;
+            for (const auto &[mono, coeff] : poly)
+            {
+                mpz_class c = mod_of(coeff, p);
+                if (c != 0)
+                    ts.push_back({std::move(c), mono});
+            }
+            return ts;
+        };
+        for (const ModFact &m : mods)
+            S.eq.push_back(terms_of(m.fact.poly));
+        for (const Fact &f : eqs)
+            S.eq.push_back(terms_of(f.poly));
+        for (const ModFact &m : negated)
+            S.neq.push_back(terms_of(m.fact.poly));
+        S.occ.assign(count, {});
+        for (std::size_t i = 0; i < S.eq.size(); ++i)
+            for (const UqTerm &t : S.eq[i])
+                for (int a : t.m)
+                    if (S.occ[a].empty() || S.occ[a].back() != static_cast<int>(i))
+                        S.occ[a].push_back(static_cast<int>(i));
+        S.in_negated.assign(count, 0);
+        for (const std::vector<UqTerm> &ts : S.neq)
+            for (const UqTerm &t : ts)
+                for (int a : t.m)
+                    S.in_negated[a] = 1;
+        return true;
+    }
+
+    // Equation `ts` with the values of the assigned atoms put in; terms with the
+    // same atoms left are added up first (they may cancel).
+    // 0: more than one atom is left (x = -2), or the equation is satisfied
+    //    (x = -1, coef = {0});
+    // 1: a polynomial coef[0] + coef[1]*x + ... in the single atom x that is
+    //    left; x = -1 with coef = {c}, c != 0: the equation fails.
+    static int uq_residual(const std::vector<UqTerm> &ts, const std::vector<mpz_class> &val,
+                           const std::vector<char> &assigned, const mpz_class &p, int &x,
+                           std::vector<mpz_class> &coef)
+    {
+        x = -1;
+        coef.assign(1, mpz_class(0));
+        std::map<Mono, mpz_class> rest; // what is left of a term -> coefficient
+        for (const UqTerm &t : ts)
+        {
+            mpz_class c = t.c;
+            Mono left;
+            for (int a : t.m)
+            {
+                if (assigned[a])
+                {
+                    c = mod_of(c * val[a], p);
+                    if (c == 0)
+                        break;
+                }
+                else
+                    left.push_back(a);
+            }
+            if (c == 0)
+                continue;
+            if (left.empty())
+            {
+                coef[0] = mod_of(coef[0] + c, p);
+                continue;
+            }
+            mpz_class &slot = rest[left];
+            slot = mod_of(slot + c, p);
+        }
+        for (const auto &[left, c] : rest)
+        {
+            if (c == 0)
+                continue;
+            const int var = left.front(); // left is sorted: one atom iff front == back
+            if (left.back() != var || (x >= 0 && var != x))
+            {
+                x = -2;
+                return 0;
+            }
+            x = var;
+            if (coef.size() <= left.size())
+                coef.resize(left.size() + 1, mpz_class(0));
+            coef[left.size()] = c;
+        }
+        while (coef.size() > 1 && coef.back() == 0)
+            coef.pop_back();
+        if (coef.size() == 1)
+        {
+            x = -1;
+            return coef[0] == 0 ? 0 : 1;
+        }
+        return 1;
+    }
+
+    // The values of x in its bounds with coef(x) = 0 (mod p). false: not
+    // computed (degree above 2 with a large p and wide bounds).
+    bool uq_roots(const std::vector<mpz_class> &coef, int x, const mpz_class &p, std::vector<mpz_class> &roots)
+    {
+        roots.clear();
+        if (bounds[x].hi - bounds[x].lo < 64)
+        {
+            // few values (a bit, a digit): try them (no square root needed)
+            for (mpz_class u = bounds[x].lo; u <= bounds[x].hi; ++u)
+            {
+                mpz_class acc = 0;
+                for (std::size_t k = coef.size(); k-- > 0;)
+                    acc = mod_of(acc * u + coef[k], p);
+                if (acc == 0)
+                    roots.push_back(u);
+            }
+            return true;
+        }
+        if (coef.size() == 2)
+        {
+            mpz_class inv;
+            mpz_invert(inv.get_mpz_t(), coef[1].get_mpz_t(), p.get_mpz_t());
+            roots.push_back(mod_of(-coef[0] * inv, p));
+        }
+        else if (coef.size() == 3 && p > 2)
+        {
+            const mpz_class disc = mod_of(coef[1] * coef[1] - 4 * coef[2] * coef[0], p);
+            mpz_class root, inv;
+            if (sqrt_mod(disc, p, root))
+            {
+                const mpz_class two_a = mod_of(2 * coef[2], p);
+                mpz_invert(inv.get_mpz_t(), two_a.get_mpz_t(), p.get_mpz_t());
+                roots.push_back(mod_of((-coef[1] + root) * inv, p));
+                if (root != 0)
+                    roots.push_back(mod_of((-coef[1] - root) * inv, p));
+            }
+        }
+        else if (p <= 65536)
+        {
+            const unsigned long small_p = p.get_ui();
+            std::vector<unsigned long> c(coef.size());
+            for (std::size_t k = 0; k < coef.size(); ++k)
+                c[k] = coef[k].get_ui();
+            for (unsigned long u = 0; u < small_p; ++u)
+            {
+                unsigned long acc = 0;
+                for (std::size_t k = c.size(); k-- > 0;)
+                    acc = (acc * u + c[k]) % small_p;
+                if (acc == 0)
+                    roots.push_back(mpz_class(u));
+            }
+        }
+        else
+            return false;
+        roots.erase(std::remove_if(roots.begin(), roots.end(),
+                                   [&](const mpz_class &r) { return r < bounds[x].lo || r > bounds[x].hi; }),
+                    roots.end());
+        return true;
+    }
+
+    // Case analysis (--range-lift-enum). 1: a model (model_found is set);
+    // -1: no model exists; 0: no result within the limits.
+    // A node: the equations with one atom left are solved for it as long as the
+    // value is unique (no value: the case is closed). Then a split on the atom
+    // with the fewest possible values - the values of its bounds when they are
+    // fewer than 8, or the roots of an equation that has only this atom left;
+    // the split covers every value the atom can have. No such atom: the
+    // assertions under the values so far go to uq_check(), with the remaining
+    // atoms left open (not at the root, where that would be the whole problem);
+    // its answer closes the case, gives the
+    // model, or (unknown) ends the analysis without a result. So does a path
+    // with more than 22 splits.
+    std::size_t enum_nodes = 0;
+    std::size_t enum_leaves = 0;
+    double enum_used = 0;
+    int enum_result = 0;
+
+    int uq_enumerate(double seconds)
+    {
+        if (model_found || contradiction || seconds <= 0)
+            return 0;
+        UqSystem S;
+        if (!uq_system(S))
+            return 0;
+        const auto t_start = clk::now();
+        const auto used = [&]()
+        { return std::chrono::duration<double>(clk::now() - t_start).count(); };
+        const mpz_class &p = S.p;
+        const std::size_t count = atom_term.size();
+        std::vector<mpz_class> val(count);
+        std::vector<char> assigned(count, 0), queued(S.eq.size(), 0);
+        std::vector<int> queue, trail;
+        constexpr std::size_t max_nodes = 2000000;
+        // More than max_depth splits on one path: the analysis ends without a
+        // result (2^max_depth cases would be needed if the splits were all
+        // necessary; with the inputs of a circuit split, the rest is forced).
+        constexpr std::size_t max_depth = 22;
+        std::size_t depth = 0;
+        bool aborted = false;
+        const auto assign = [&](int a, const mpz_class &v)
+        {
+            val[a] = v;
+            assigned[a] = 1;
+            trail.push_back(a);
+            for (int i : S.occ[a])
+                if (!queued[i])
+                {
+                    queued[i] = 1;
+                    queue.push_back(i);
+                }
+        };
+        // forced steps; false: an equation fails
+        const auto propagate = [&]()
+        {
+            int x = -1;
+            std::vector<mpz_class> coef, roots;
+            while (!queue.empty())
+            {
+                const int i = queue.back();
+                queue.pop_back();
+                queued[i] = 0;
+                if (uq_residual(S.eq[i], val, assigned, p, x, coef) == 0)
+                    continue;
+                bool fail = x < 0;
+                if (!fail && uq_roots(coef, x, p, roots))
+                {
+                    if (roots.empty())
+                        fail = true;
+                    else if (roots.size() == 1)
+                        assign(x, roots[0]);
+                }
+                if (fail)
+                {
+                    for (int j : queue)
+                        queued[j] = 0;
+                    queue.clear();
+                    return false;
+                }
+            }
+            return true;
+        };
+        const std::function<int()> node = [&]() -> int
+        {
+            // 1: a model below; -1: closed; 0: stop
+            if (aborted)
+                return 0;
+            if (++enum_nodes > max_nodes || used() > seconds)
+            {
+                aborted = true;
+                return 0;
+            }
+            const std::size_t mark = trail.size();
+            const auto undo = [&]()
+            {
+                while (trail.size() > mark)
+                {
+                    assigned[trail.back()] = 0;
+                    trail.pop_back();
+                }
+            };
+            if (!propagate())
+            {
+                undo();
+                return -1;
+            }
+            // the atom to split on
+            int best = -1;
+            std::vector<mpz_class> best_values;
+            std::size_t open = 0;
+            for (std::size_t v = 0; v < count; ++v)
+            {
+                if (assigned[v])
+                    continue;
+                ++open;
+                const mpz_class width = bounds[v].hi - bounds[v].lo;
+                if (width < 8 && (best < 0 || width.get_ui() + 1 < best_values.size()))
+                {
+                    best = static_cast<int>(v);
+                    best_values.clear();
+                    for (mpz_class u = bounds[v].lo; u <= bounds[v].hi; ++u)
+                        best_values.push_back(u);
+                }
+            }
+            if (best < 0 && open > 0)
+            {
+                int x = -1;
+                std::vector<mpz_class> coef, roots;
+                for (const std::vector<UqTerm> &ts : S.eq)
+                    if (uq_residual(ts, val, assigned, p, x, coef) == 1 && x >= 0 && uq_roots(coef, x, p, roots) &&
+                        roots.size() >= 2 && roots.size() <= 8 && (best < 0 || roots.size() < best_values.size()))
+                    {
+                        best = x;
+                        best_values = roots;
+                    }
+            }
+            if (best < 0)
+            {
+                int r = 0;
+                if (open > 4096 || (open > 0 && depth == 0))
+                {
+                    // too much is left open (or nothing was split: the whole problem)
+                    std::string names;
+                    std::size_t shown = 0;
+                    for (std::size_t v = 0; v < count && shown < 6; ++v)
+                        if (!assigned[v])
+                        {
+                            names += " " + atom_text[v];
+                            ++shown;
+                        }
+                    LOG_DEBUG(log, "rangelift",
+                              "case analysis: " + std::to_string(open) + " atom(s) open after " +
+                                  std::to_string(depth) + " split(s):" + names);
+                }
+                else
+                {
+                    ++enum_leaves;
+                    bool negated_ok = true;
+                    if (open == 0)
+                        for (const std::vector<UqTerm> &ts : S.neq)
+                        {
+                            int x = -1;
+                            std::vector<mpz_class> coef;
+                            if (uq_residual(ts, val, assigned, p, x, coef) == 0)
+                                negated_ok = false; // the negated congruence holds here: closed
+                        }
+                    r = negated_ok ? uq_check(val, &assigned) : -1;
+                }
+                if (r == 0)
+                    aborted = true;
+                undo();
+                return r;
+            }
+            if (depth >= max_depth)
+            {
+                aborted = true;
+                undo();
+                return 0;
+            }
+            for (const mpz_class &u : best_values)
+            {
+                const std::size_t inner = trail.size();
+                assign(best, u);
+                ++depth;
+                const int r = node();
+                --depth;
+                while (trail.size() > inner)
+                {
+                    assigned[trail.back()] = 0;
+                    trail.pop_back();
+                }
+                if (r >= 0)
+                {
+                    undo();
+                    return r;
+                }
+            }
+            undo();
+            return -1;
+        };
+        for (std::size_t i = 0; i < S.eq.size(); ++i)
+        {
+            queued[i] = 1;
+            queue.push_back(static_cast<int>(i));
+        }
+        const int r = node();
+        enum_used += used();
+        enum_result = r;
+        if (r == 1)
+            model_found = true;
+        LOG_DEBUG(log, "rangelift",
+                  "case analysis: " + std::to_string(enum_nodes) + " node(s), " + std::to_string(enum_leaves) +
+                      " given to the solver, " + std::to_string(used()) + " s: " +
+                      (r == 1 ? "a model" : r == -1 ? "no model exists" : "no result"));
+        return r;
+    }
+
+    // The search. Preconditions: one prime modulus p for all congruences and
+    // negated congruences, and every atom an Int constant with bounds inside
+    // [0, p). An attempt: the atoms get values in a random order (those of the
+    // negated congruences first on every second attempt). Whenever an
+    // equation - a congruence, or an integer fact taken modulo p - has exactly
+    // one atom without a value, it is solved for that atom (degree 1:
+    // division; degree 2: a square root; any degree when p is small: all
+    // residues are tried), with a random choice among several roots; an
+    // equation that fails ends the attempt. When the bounds of the atom hold
+    // fewer than 64 values, they are tried instead. A guessed value is uniform in the
+    // bounds of the atom when they hold fewer than 64 values; otherwise 0 or
+    // 1 with probability 0.3 each (a selector or a flag is often one of them),
+    // else uniform. A complete assignment that satisfies the equations, the
+    // negated congruences and the disjunctions is given to uq_verify().
+    // The search ends after `seconds`, or after max_attempts attempts (0: no
+    // such limit).
+    // small_field_only: nothing is done when p has more than
+    // opt.uniq_guess_long_bits bits.
+    bool uq_guess(double seconds, std::size_t max_attempts = 0, bool small_field_only = false)
+    {
+        if (model_found || mods.empty() || seconds <= 0)
+            return false;
+        const auto t_start = clk::now();
+        const auto used = [&]()
+        { return std::chrono::duration<double>(clk::now() - t_start).count(); };
+        UqSystem S;
+        if (!uq_system(S))
+            return false;
+        const mpz_class &p = S.p;
+        if (small_field_only && mpz_sizeinbase(p.get_mpz_t(), 2) > opt.uniq_guess_long_bits)
+            return false;
+        const std::size_t count = atom_term.size();
+        const std::vector<std::vector<UqTerm>> &eq = S.eq;
+        const std::vector<std::vector<UqTerm>> &neq = S.neq;
+        const std::vector<std::vector<int>> &occ = S.occ;
+        const std::vector<char> &in_negated = S.in_negated;
+        std::mt19937_64 gen(20261207 + guess_attempts);
+        gmp_randclass big(gmp_randinit_mt);
+        big.seed(static_cast<unsigned long>(20261207 + guess_attempts));
+        std::vector<mpz_class> val(count);
+        std::vector<char> assigned(count), done(eq.size()), queued(eq.size());
+        std::vector<int> order(count), queue;
+        for (std::size_t attempt = 0; used() < seconds && (max_attempts == 0 || attempt < max_attempts); ++attempt)
+        {
+            ++guess_attempts;
+            std::fill(assigned.begin(), assigned.end(), 0);
+            std::fill(done.begin(), done.end(), 0);
+            std::fill(queued.begin(), queued.end(), 1);
+            queue.resize(eq.size());
+            for (std::size_t i = 0; i < eq.size(); ++i)
+                queue[i] = static_cast<int>(i);
+            for (std::size_t v = 0; v < count; ++v)
+                order[v] = static_cast<int>(v);
+            std::shuffle(order.begin(), order.end(), gen);
+            if (guess_attempts % 2 == 1)
+                std::stable_partition(order.begin(), order.end(), [&](int a) { return in_negated[a] != 0; });
+            const auto assign = [&](int a, const mpz_class &v)
+            {
+                val[a] = v;
+                assigned[a] = 1;
+                for (int i : occ[a])
+                    if (!done[i] && !queued[i])
+                    {
+                        queued[i] = 1;
+                        queue.push_back(i);
+                    }
+            };
+            bool ok = true;
+            std::size_t pos = 0;
+            for (;;)
+            {
+                while (ok && !queue.empty())
+                {
+                    const int i = queue.back();
+                    queue.pop_back();
+                    queued[i] = 0;
+                    if (done[i])
+                        continue;
+                    int x = -1;
+                    std::vector<mpz_class> coef, roots;
+                    if (uq_residual(eq[i], val, assigned, p, x, coef) == 0)
+                    {
+                        if (coef.size() == 1 && coef[0] == 0)
+                        {
+                            // satisfied, or more than one atom left: tell them apart
+                            bool open = false;
+                            for (const UqTerm &t : eq[i])
+                                for (int a : t.m)
+                                    open |= !assigned[a];
+                            if (!open)
+                                done[i] = 1;
+                        }
+                        continue;
+                    }
+                    if (x < 0)
+                    {
+                        ok = false;
+                        continue;
+                    }
+                    if (!uq_roots(coef, x, p, roots))
+                        continue; // not solved here: x gets a guessed value later
+                    if (roots.empty())
+                    {
+                        ok = false;
+                        continue;
+                    }
+                    done[i] = 1;
+                    assign(x, roots[roots.size() == 1 ? 0 : gen() % roots.size()]);
+                }
+                if (!ok)
+                    break;
+                while (pos < count && assigned[order[pos]])
+                    ++pos;
+                if (pos == count)
+                    break;
+                const int a = order[pos];
+                const mpz_class width = bounds[a].hi - bounds[a].lo;
+                mpz_class v;
+                if (width < 64)
+                    v = bounds[a].lo + mpz_class(static_cast<unsigned long>(gen() % (width.get_ui() + 1)));
+                else
+                {
+                    const unsigned long r = gen() % 10;
+                    if (r < 3 && bounds[a].lo == 0)
+                        v = 0;
+                    else if (r < 6 && bounds[a].lo <= 1)
+                        v = 1;
+                    else
+                        v = bounds[a].lo + big.get_z_range(width + 1);
+                }
+                assign(a, v);
+            }
+            if (!ok || std::find(done.begin(), done.end(), 0) != done.end())
+                continue;
+            bool good = true;
+            for (const std::vector<UqTerm> &ts : neq)
+            {
+                int x = -1;
+                std::vector<mpz_class> coef;
+                if (uq_residual(ts, val, assigned, p, x, coef) == 0)
+                    good = false; // a negated congruence holds
+            }
+            for (const std::vector<std::pair<Poly, mpz_class>> &disj : uq_or_mods)
+            {
+                if (!good)
+                    break;
+                bool some = false;
+                for (const auto &[poly, n] : disj)
+                {
+                    mpz_class sum = 0;
+                    for (const auto &[mono, coeff] : poly)
+                    {
+                        mpz_class c = coeff;
+                        for (int a : mono)
+                            c *= val[a];
+                        sum += c;
+                    }
+                    if (mpz_divisible_p(sum.get_mpz_t(), n.get_mpz_t()))
+                    {
+                        some = true;
+                        break;
+                    }
+                }
+                good = some;
+            }
+            if (good && uq_verify(val))
+            {
+                model_found = true;
+                guess_used += used();
+                LOG_DEBUG(log, "rangelift",
+                          "model search: a model after " + std::to_string(guess_attempts) + " attempt(s), " +
+                              std::to_string(guess_checked) + " complete assignment(s) checked");
+                return true;
+            }
+        }
+        guess_used += used();
+        return false;
+    }
+
+    // ---- definitions of atoms with the whole range ------------------------------
+    // (--range-lift-defs) A congruence not lifted yet of the form
+    // c*x + E = 0 (mod n) with c = +-1, x an atom whose bounds are a whole
+    // system of residues, x not in E and every atom of E with a smaller range,
+    // defines x: x = -c*E (mod n). Replacing x by -c*E in another congruence
+    // gives that congruence minus a polynomial multiple of the defining one,
+    // which is 0 modulo n in every model. The definitions are found one after
+    // the other, each with the earlier ones substituted, so a definition has
+    // no atom with the whole range. A congruence that changes and then passes
+    // Lemma 1 is an integer fact (kind "subst").
+    // The division circuit: q*b = a - r and b = r + 2^w - C (mod p), for two
+    // copies with the same a and b, give (q - q')*(r + 2^w - C) = r' - r over
+    // the integers.
+    std::size_t uq_subst_facts = 0;
+
+    bool uq_substitute(const Poly &p, const std::map<int, Poly> &defs, const mpz_class &n, Poly &out)
+    {
+        out.clear();
+        try
+        {
+            for (const auto &[mono, coeff] : p)
+            {
+                Poly term = poly_const(coeff);
+                for (int v : mono)
+                {
+                    const auto it = defs.find(v);
+                    term = reduce_mod(poly_mul(term, it == defs.end() ? poly_atom(v) : it->second), n);
+                    if (term.empty())
+                        break;
+                }
+                add_scaled(out, term, 1);
+                if (out.size() > 5000)
+                    return false;
+            }
+        }
+        catch (const Unsupported &)
+        {
+            return false;
+        }
+        out = reduce_mod(out, n);
+        return true;
+    }
+
+    bool uq_definitions(const mpz_class &n, const std::vector<std::size_t> &pending,
+                        std::unordered_set<std::string> &known)
+    {
+        const auto full = [&](int v) { return !bounded[v] || bounds[v].hi - bounds[v].lo + 1 >= n; };
+        std::vector<Poly> rows;
+        for (std::size_t i : pending)
+            if (mods[i].n == n)
+                rows.push_back(reduce_mod(uq_rewrite(mods[i].fact.poly), n));
+        std::map<int, Poly> defs;
+        std::vector<char> used(rows.size(), 0);
+        for (bool progress = true; progress && !over_budget();)
+        {
+            progress = false;
+            for (std::size_t k = 0; k < rows.size(); ++k)
+            {
+                if (used[k])
+                    continue;
+                Poly s;
+                if (!uq_substitute(rows[k], defs, n, s))
+                    continue;
+                int x = -1;
+                bool plus = false;
+                for (const auto &[mono, coeff] : s)
+                {
+                    if (mono.size() != 1 || (coeff != 1 && coeff != -1) || !full(mono[0]))
+                        continue;
+                    bool ok = true;
+                    for (const auto &[other, c2] : s)
+                    {
+                        if (other == mono)
+                            continue;
+                        for (int a : other)
+                            ok = ok && a != mono[0] && !full(a);
+                        if (!ok)
+                            break;
+                    }
+                    if (ok)
+                    {
+                        x = mono[0];
+                        plus = coeff == 1;
+                        break;
+                    }
+                }
+                if (x < 0)
+                    continue;
+                Poly rest; // s = c*x + E: x = -c*E
+                for (const auto &[mono, coeff] : s)
+                    if (!(mono.size() == 1 && mono[0] == x))
+                        rest.emplace(mono, plus ? mpz_class(-coeff) : coeff);
+                defs.emplace(x, std::move(rest));
+                used[k] = 1;
+                progress = true;
+            }
+        }
+        if (defs.empty())
+            return false;
+        bool fresh = false;
+        for (std::size_t k = 0; k < rows.size() && !contradiction; ++k)
+        {
+            if (used[k])
+                continue;
+            Poly s;
+            if (!uq_substitute(rows[k], defs, n, s) || s.empty() || s == rows[k])
+                continue;
+            bool small = true;
+            for (const auto &[mono, coeff] : s)
+                for (int a : mono)
+                    small = small && !full(a);
+            if (!small)
+                continue;
+            if (poly_constant(s))
+            {
+                // a constant that is not a multiple of n is 0 modulo n: no model
+                contradiction = true;
+                LOG_DEBUG(log, "rangelift", "definitions: a congruence becomes " + poly_string(s) + " = 0");
+                return true;
+            }
+            if (inside_mod(s, n) && add("subst", n, s, known))
+            {
+                fresh = true;
+                LOG_DEBUG(log, "rangelift",
+                          "definitions (" + std::to_string(defs.size()) + "): " + poly_string(s) + " = 0");
+            }
+        }
+        return fresh;
+    }
+
+    // ---- sign rules on products ----------------------------------------------------
+    // (--range-lift-products) An integer fact of degree 2 whose degree-2 part
+    // is a product of two linear forms over disjoint atoms is written as
+    // P * L = M with P, L, M of degree 1 (uq_factor). Over the integers, with
+    // L >= 1 in every model:
+    //   M <= L - 1 gives P <= 0,   M >= 1 - L gives P >= 0   (|P*L| >= L if P != 0)
+    //   M >= 1 gives P >= 1,       M <= -1 gives P <= -1     (P has the sign of M)
+    //   M >= 0 gives P >= 0,       M <= 0 gives P <= 0
+    //   P >= 1 gives M >= L,       P <= -1 gives M <= -L
+    //   P >= 0 gives M >= 0,       P <= 0 gives M <= 0
+    // and the same with -L, -M when L <= -1, and with P and L exchanged;
+    // P = 0 gives M = 0. "In every model" is decided on a linear relaxation:
+    // the linear integer facts, the bounds of the atoms and the inequalities
+    // found so far, over the reals (z3's simplex); F >= k is taken to hold when
+    // F <= k - 1 has no real solution (F has integer coefficients). A two-valued
+    // atom that is one factor of a product is a case split.
+    // The rules only serve to refute a negated congruence: N is not a multiple
+    // of n, so N >= 1 or N <= -1; when both have no solution there is no model.
+    struct UqProduct
+    {
+        Poly P, L, M;
+    };
+    std::size_t products_queries = 0, products_learned = 0, products_nodes = 0;
+    bool products_refuted = false;
+    std::size_t products_seen = static_cast<std::size_t>(-1);
+    double products_deadline = 0;
+    double products_used = 0;
+
+    static bool uq_is_linear(const Poly &p)
+    {
+        for (const auto &[mono, coeff] : p)
+            if (mono.size() > 1)
+                return false;
+        return true;
+    }
+
+    // target += factor * other
+    static void uq_add(Poly &target, const Poly &other, const mpz_class &factor)
+    {
+        if (factor == 0)
+            return;
+        for (const auto &[mono, coeff] : other)
+        {
+            const auto it = target.find(mono);
+            if (it == target.end())
+            {
+                target.emplace(mono, coeff * factor);
+                continue;
+            }
+            it->second += coeff * factor;
+            if (it->second == 0)
+                target.erase(it);
+        }
+    }
+
+    static Poly uq_shift(const Poly &p, const mpz_class &k)
+    {
+        Poly r = p;
+        uq_add(r, poly_const(1), k);
+        return r;
+    }
+
+    static Poly uq_fix(const Poly &p, const std::map<int, mpz_class> &fixed)
+    {
+        if (fixed.empty())
+            return p;
+        Poly r;
+        for (const auto &[mono, coeff] : p)
+        {
+            mpz_class c = coeff;
+            Mono m;
+            for (int v : mono)
+            {
+                const auto it = fixed.find(v);
+                if (it == fixed.end())
+                    m.push_back(v);
+                else
+                    c *= it->second;
+            }
+            if (c == 0)
+                continue;
+            const auto it = r.find(m);
+            if (it == r.end())
+                r.emplace(std::move(m), std::move(c));
+            else
+            {
+                it->second += c;
+                if (it->second == 0)
+                    r.erase(it);
+            }
+        }
+        return r;
+    }
+
+    // The ways to write q = 0 (q of degree 2) as P * L = M. The degree-2 part
+    // must be P0 * L0 with P0, L0 linear forms without constant over disjoint
+    // sets of atoms (every pair of atoms occurs, with coefficient
+    // alpha_u * beta_v). With q = P0*L0 + lin:
+    //   (P0 + cP) * (L0 + cL) = cL*P0 + cP*L0 + cP*cL - lin
+    // for any integers cP, cL; tried are (0, 0), (0, c) with lin = c*P0 + (a
+    // rest without the atoms of P0), and (c, 0) the same way for L0.
+    static void uq_factor(const Poly &q, std::vector<UqProduct> &out)
+    {
+        Poly lin;
+        std::map<std::pair<int, int>, mpz_class> quad;
+        std::map<int, std::vector<int>> adj;
+        for (const auto &[mono, coeff] : q)
+        {
+            if (mono.size() <= 1)
+            {
+                lin.emplace(mono, coeff);
+                continue;
+            }
+            if (mono.size() != 2 || mono[0] == mono[1])
+                return;
+            quad.emplace(std::make_pair(mono[0], mono[1]), coeff);
+            adj[mono[0]].push_back(mono[1]);
+            adj[mono[1]].push_back(mono[0]);
+        }
+        if (quad.empty())
+            return;
+        std::map<int, int> side;
+        std::vector<int> todo{adj.begin()->first};
+        side[todo[0]] = 0;
+        while (!todo.empty())
+        {
+            const int a = todo.back();
+            todo.pop_back();
+            for (int b : adj[a])
+            {
+                const auto it = side.find(b);
+                if (it == side.end())
+                {
+                    side[b] = 1 - side[a];
+                    todo.push_back(b);
+                }
+                else if (it->second == side[a])
+                    return;
+            }
+        }
+        if (side.size() != adj.size())
+            return; // more than one product
+        std::vector<int> U, V;
+        for (const auto &[a, s] : side)
+            (s == 0 ? U : V).push_back(a);
+        if (quad.size() != U.size() * V.size())
+            return;
+        const auto h = [&](int u, int v) -> mpz_class
+        {
+            const auto it = quad.find(std::make_pair(std::min(u, v), std::max(u, v)));
+            return it == quad.end() ? mpz_class(0) : it->second;
+        };
+        std::vector<mpz_class> beta;
+        mpz_class g = 0;
+        for (int v : V)
+        {
+            beta.push_back(h(U[0], v));
+            if (beta.back() == 0)
+                return;
+            mpz_gcd(g.get_mpz_t(), g.get_mpz_t(), beta.back().get_mpz_t());
+        }
+        for (mpz_class &b : beta)
+            mpz_divexact(b.get_mpz_t(), b.get_mpz_t(), g.get_mpz_t());
+        Poly P0, L0;
+        for (int u : U)
+        {
+            const mpz_class first = h(u, V[0]);
+            if (first == 0 || !mpz_divisible_p(first.get_mpz_t(), beta[0].get_mpz_t()))
+                return;
+            mpz_class k;
+            mpz_divexact(k.get_mpz_t(), first.get_mpz_t(), beta[0].get_mpz_t());
+            for (std::size_t j = 0; j < V.size(); ++j)
+                if (h(u, V[j]) != k * beta[j])
+                    return;
+            P0.emplace(Mono{u}, k);
+        }
+        for (std::size_t j = 0; j < V.size(); ++j)
+            L0.emplace(Mono{V[j]}, beta[j]);
+        const auto ratio = [&](const Poly &form) -> std::optional<mpz_class>
+        {
+            std::optional<mpz_class> r;
+            for (const auto &[mono, k] : form)
+            {
+                const auto it = lin.find(mono);
+                const mpz_class c = it == lin.end() ? mpz_class(0) : it->second;
+                if (!mpz_divisible_p(c.get_mpz_t(), k.get_mpz_t()))
+                    return std::nullopt;
+                mpz_class x;
+                mpz_divexact(x.get_mpz_t(), c.get_mpz_t(), k.get_mpz_t());
+                if (r && *r != x)
+                    return std::nullopt;
+                r = x;
+            }
+            return r;
+        };
+        std::vector<std::pair<mpz_class, mpz_class>> shifts;
+        shifts.emplace_back(0, 0);
+        if (const std::optional<mpz_class> r = ratio(P0); r && *r != 0)
+            shifts.emplace_back(0, *r);
+        if (const std::optional<mpz_class> r = ratio(L0); r && *r != 0)
+            shifts.emplace_back(*r, 0);
+        for (const auto &[cP, cL] : shifts)
+        {
+            UqProduct t;
+            t.P = uq_shift(P0, cP);
+            t.L = uq_shift(L0, cL);
+            uq_add(t.M, P0, cL);
+            uq_add(t.M, L0, cP);
+            uq_add(t.M, poly_const(1), cP * cL);
+            uq_add(t.M, lin, -1);
+            out.push_back(std::move(t));
+        }
+    }
+
+    struct UqLp
+    {
+        z3::context c; // its own: nothing is added to the context of the solver
+        z3::solver s;
+        std::map<int, z3::expr> var;
+        std::size_t &queries;
+        explicit UqLp(std::size_t &q) : s(c, "QF_LRA"), queries(q)
+        {
+            z3::params p(c);
+            p.set("timeout", 2000u);
+            s.set(p);
+        }
+        z3::expr atom(int v)
+        {
+            auto it = var.find(v);
+            if (it == var.end())
+                it = var.emplace(v, c.real_const(("uq!lp!" + std::to_string(v)).c_str())).first;
+            return it->second;
+        }
+        z3::expr term(const Poly &lin)
+        {
+            z3::expr e = c.real_val(0);
+            for (const auto &[mono, coeff] : lin)
+            {
+                const z3::expr k = c.real_val(coeff.get_str().c_str());
+                e = mono.empty() ? e + k : e + k * atom(mono[0]);
+            }
+            return e;
+        }
+        void add(const Poly &lin, int op) // lin >= 0 (1), lin <= 0 (-1), lin = 0 (0)
+        {
+            const z3::expr e = term(lin);
+            s.add(op > 0 ? e >= 0 : op < 0 ? e <= 0 : e == 0);
+        }
+        bool feasible() // false: the constraints have no real solution
+        {
+            ++queries;
+            return s.check() != z3::unsat;
+        }
+        bool feasible_with(const Poly &lin, int op)
+        {
+            s.push();
+            add(lin, op);
+            const bool r = feasible();
+            s.pop();
+            return r;
+        }
+    };
+
+    // true: the facts, with the atoms of `fixed` at their values and the
+    // inequalities `assumed` (form >= 0 for 1, form <= 0 for -1), have no
+    // integer solution within the bounds.
+    bool uq_products_refute(const std::vector<Poly> &facts, std::map<int, mpz_class> &fixed,
+                            const std::vector<std::pair<Poly, int>> &assumed, int depth)
+    {
+        std::vector<Poly> lin_facts;
+        std::vector<UqProduct> triples;
+        for (const Poly &q : facts)
+        {
+            const Poly s = uq_fix(q, fixed);
+            if (s.empty())
+                continue;
+            if (poly_constant(s))
+                return true; // a non-zero constant is 0
+            if (uq_is_linear(s))
+            {
+                lin_facts.push_back(s);
+                continue;
+            }
+            std::vector<UqProduct> ways;
+            uq_factor(s, ways);
+            for (UqProduct &t : ways)
+            {
+                triples.push_back({t.L, t.P, t.M});
+                triples.push_back(std::move(t));
+            }
+        }
+        UqLp lp(products_queries);
+        std::set<int> atoms;
+        const auto note = [&](const Poly &p)
+        {
+            for (const auto &[mono, coeff] : p)
+                atoms.insert(mono.begin(), mono.end());
+        };
+        std::vector<std::pair<Poly, int>> given;
+        for (const auto &[form, op] : assumed)
+            given.emplace_back(uq_fix(form, fixed), op);
+        for (const Poly &p : lin_facts)
+            note(p);
+        for (const UqProduct &t : triples)
+        {
+            note(t.P);
+            note(t.L);
+            note(t.M);
+        }
+        for (const auto &[form, op] : given)
+            note(form);
+        for (int v : atoms)
+        {
+            Poly lo = poly_atom(v), hi = poly_atom(v);
+            uq_add(lo, poly_const(1), -bounds[v].lo);
+            uq_add(hi, poly_const(1), -bounds[v].hi);
+            lp.add(lo, 1);
+            lp.add(hi, -1);
+        }
+        for (const Poly &p : lin_facts)
+            lp.add(p, 0);
+        for (const auto &[form, op] : given)
+            lp.add(form, op);
+        if (!lp.feasible())
+            return true;
+        // form >= k / form <= k in every integer solution
+        const auto ge = [&](const Poly &form, long k) { return !lp.feasible_with(uq_shift(form, -(k - 1)), -1); };
+        const auto le = [&](const Poly &form, long k) { return !lp.feasible_with(uq_shift(form, -(k + 1)), 1); };
+        const auto learn = [&](const Poly &form, int op, long k)
+        {
+            if (op > 0 ? ge(form, k) : le(form, k))
+                return false;
+            lp.add(uq_shift(form, -k), op);
+            ++products_learned;
+            return true;
+        };
+        for (bool changed = true; changed;)
+        {
+            changed = false;
+            for (const UqProduct &t : triples)
+            {
+                if (elapsed() > products_deadline)
+                    return false;
+                for (int sign = 1; sign >= -1; sign -= 2)
+                {
+                    Poly L, M; // P * L = M with the sign for which L >= 1
+                    uq_add(L, t.L, sign);
+                    uq_add(M, t.M, sign);
+                    if (!ge(L, 1))
+                        continue;
+                    Poly diff = M, sum = M;
+                    uq_add(diff, L, -1);
+                    uq_add(sum, L, 1);
+                    if (le(diff, -1))
+                        changed |= learn(t.P, -1, 0);
+                    if (ge(sum, 1))
+                        changed |= learn(t.P, 1, 0);
+                    if (ge(M, 1))
+                        changed |= learn(t.P, 1, 1);
+                    if (le(M, -1))
+                        changed |= learn(t.P, -1, -1);
+                    if (ge(M, 0))
+                        changed |= learn(t.P, 1, 0);
+                    if (le(M, 0))
+                        changed |= learn(t.P, -1, 0);
+                    if (ge(t.P, 1))
+                        changed |= learn(diff, 1, 0);
+                    if (le(t.P, -1))
+                        changed |= learn(sum, -1, 0);
+                    if (ge(t.P, 0))
+                        changed |= learn(M, 1, 0);
+                    if (le(t.P, 0))
+                        changed |= learn(M, -1, 0);
+                }
+                if (ge(t.P, 0) && le(t.P, 0))
+                {
+                    changed |= learn(t.M, 1, 0);
+                    changed |= learn(t.M, -1, 0);
+                }
+                if (changed && !lp.feasible())
+                    return true;
+            }
+        }
+        // a case split on a two-valued atom that is a factor
+        if (depth >= 6 || products_nodes >= 200)
+            return false;
+        int g = -1;
+        for (const UqProduct &t : triples)
+        {
+            int atom = -1;
+            std::size_t count = 0;
+            for (const auto &[mono, coeff] : t.P)
+                if (!mono.empty())
+                {
+                    ++count;
+                    atom = mono[0];
+                }
+            if (count == 1 && bounds[atom].hi - bounds[atom].lo == 1)
+            {
+                g = atom;
+                break;
+            }
+        }
+        if (g < 0)
+            return false;
+        for (int k = 0; k < 2; ++k)
+        {
+            ++products_nodes;
+            fixed[g] = k == 0 ? bounds[g].lo : bounds[g].hi;
+            const bool closed = uq_products_refute(facts, fixed, assumed, depth + 1);
+            fixed.erase(g);
+            if (!closed)
+                return false;
+        }
+        return true;
+    }
+
+    void uq_products()
+    {
+        if (negated.empty() || eqs.size() == products_seen)
+            return;
+        products_seen = eqs.size();
+        const double t0 = elapsed();
+        products_deadline = std::min(limit_s, t0 + opt.uniq_products_seconds);
+        uq_classes();
+        std::vector<Poly> facts;
+        std::unordered_set<std::string> seen;
+        bool any_product = false;
+        for (const Fact &f : eqs)
+        {
+            Poly q = uq_primitive(uq_rewrite(f.poly));
+            if (q.empty())
+                continue;
+            if (poly_constant(q))
+            {
+                contradiction = true; // a non-zero constant is 0
+                return;
+            }
+            bool usable = true;
+            std::size_t degree = 0;
+            for (const auto &[mono, coeff] : q)
+            {
+                degree = std::max(degree, mono.size());
+                for (int v : mono)
+                    usable = usable && bounded[v];
+                if (mono.size() == 2 && mono[0] == mono[1])
+                    usable = false;
+            }
+            if (!usable || degree > 2 || !seen.insert(normal_key(q)).second)
+                continue;
+            if (degree == 2)
+            {
+                std::vector<UqProduct> ways;
+                uq_factor(q, ways);
+                if (ways.empty())
+                    continue; // not a product: not used
+                any_product = true;
+            }
+            facts.push_back(std::move(q));
+        }
+        if (any_product)
+            for (const ModFact &m : negated)
+            {
+                const Poly N = reduce_mod(uq_rewrite(m.fact.poly), m.n);
+                bool usable = !N.empty() && uq_is_linear(N);
+                for (const auto &[mono, coeff] : N)
+                    for (int v : mono)
+                        usable = usable && bounded[v];
+                if (!usable)
+                    continue;
+                // N is not a multiple of n in any model: N >= 1 or N <= -1
+                std::map<int, mpz_class> fixed;
+                const std::vector<std::pair<Poly, int>> up{{uq_shift(N, -1), 1}};
+                const std::vector<std::pair<Poly, int>> down{{uq_shift(N, 1), -1}};
+                if (uq_products_refute(facts, fixed, up, 0) && uq_products_refute(facts, fixed, down, 0))
+                {
+                    products_refuted = true;
+                    ++stats.refuted_negated;
+                    contradiction = true;
+                    LOG_DEBUG(log, "rangelift",
+                              "products: negated congruence refuted mod " + m.n.get_str() + ": " +
+                                  poly_string(m.fact.poly));
+                    break;
+                }
+                if (elapsed() > products_deadline)
+                    break;
+            }
+        products_used += elapsed() - t0;
+    }
+
+    // lift_static() without the pair reduction, which looks at every new
+    // integer fact for every congruence: it runs once per round, not after
+    // every pass of the stage.
+    bool uq_static(std::vector<std::size_t> &pending, std::unordered_set<std::string> &known)
+    {
+        bool fresh = false;
+        for (int pass = 0; pass < 1000 && !contradiction; ++pass)
+        {
+            bool now = false;
+            std::vector<std::size_t> still;
+            for (std::size_t i : pending)
+            {
+                const ModFact &m = mods[i];
+                root_bound(reduce_mod(m.fact.poly, m.n), m.n);
+                if (inside_mod(m.fact.poly, m.n))
+                    now |= add("static", m.n, m.fact.poly, known);
+                else
+                    still.push_back(i);
+            }
+            pending = std::move(still);
+            if (!now)
+                break;
+            fresh = true;
+            tighten();
+        }
+        return fresh;
+    }
+
+    // The stage, run after the static lifting of a round: radix split, then
+    // elimination, then (only when both gave nothing, and not inside a case of
+    // a case split) the small Groebner blocks; after every pass that found a
+    // fact, the bounds are propagated, the congruences are tried again and the
+    // negated congruences are tested.
+    bool uq_stage(std::vector<std::size_t> &pending, const std::vector<mpz_class> &mod_moduli,
+                  std::unordered_set<std::string> &known, bool top)
+    {
+        bool any = false;
+        const auto since = [](clk::time_point t0)
+        { return std::chrono::duration<double>(clk::now() - t0).count(); };
+        for (int pass = 0; pass < 1000 && !contradiction && !over_budget(); ++pass)
+        {
+            ++stats.uniq_rounds;
+            const std::size_t before = lifted.size();
+            auto t0 = clk::now();
+            uq_classes();
+            bool fresh = false;
+            if (opt.uniq_or_domains && uq_or_domains() && !contradiction)
+            {
+                // new bounds: propagate them, try the congruences again
+                tighten();
+                uq_static(pending, known);
+                fix_atoms(known);
+                uq_classes();
+                fresh = true;
+            }
+            fresh |= !contradiction && opt.uniq_radix && uq_radix(known);
+            const double radix_s = since(t0);
+            t0 = clk::now();
+            if (!fresh && !contradiction && opt.uniq_linear)
+                for (const mpz_class &n : mod_moduli)
+                {
+                    fresh |= uq_linear(n, pending, known);
+                    if (contradiction)
+                        break;
+                }
+            if (!fresh && !contradiction && opt.uniq_defs && top)
+                for (const mpz_class &n : mod_moduli)
+                {
+                    fresh |= uq_definitions(n, pending, known);
+                    if (contradiction)
+                        break;
+                }
+            if (!fresh && !contradiction && opt.uniq_products && top)
+                uq_products();
+            const double linear_s = since(t0);
+            t0 = clk::now();
+            if (!fresh && !contradiction && opt.uniq_small_gb && top)
+                for (const mpz_class &n : mod_moduli)
+                {
+                    fresh |= uq_small_gb(n, pending, known);
+                    if (contradiction)
+                        break;
+                }
+            const double gb_s = since(t0);
+            t0 = clk::now();
+            if (fresh && !contradiction)
+            {
+                any = true;
+                tighten();
+                uq_static(pending, known);
+                fix_atoms(known);
+            }
+            const double static_s = since(t0);
+            t0 = clk::now();
+            if (fresh && !contradiction)
+                refute_negated();
+            LOG_DEBUG(log, "rangelift",
+                      "uniq pass " + std::to_string(pass) + ": " + std::to_string(lifted.size() - before) +
+                          " fact(s); radix " + std::to_string(radix_s) + " s, elimination " +
+                          std::to_string(linear_s) + " s, small blocks " + std::to_string(gb_s) +
+                          " s, bounds and static lifting " + std::to_string(static_s) + " s, refutation " +
+                          std::to_string(since(t0)) + " s" + (contradiction ? "; contradiction" : ""));
+            if (!fresh || contradiction)
+                break;
+        }
+        return any;
+    }
+
+    // ---- case split on a disjunction over several atoms ----------------------------
+    // (--range-lift-or-split) A top-level disjunction of congruences (the ones
+    // collected for --range-lift-or-domains). On the current state each part is
+    // rewritten; a part that is a non-zero constant cannot hold and is left
+    // out. The disjunction is used when every other part is c*x + d = 0 (mod n)
+    // in one atom x with c invertible and exactly one value of that class
+    // within the bounds of x, and the parts are about at least two atoms
+    // (x = 0 or y = 0: how x*y = 0 is written). Every model satisfies one part,
+    // so when the stage finds a contradiction with x fixed to its value for
+    // every part, the facts have no model. A case that stays open is split on
+    // the next such disjunction.
+    struct UqOrCase
+    {
+        int atom;
+        mpz_class value;
+    };
+    std::size_t or_split_cases = 0;
+    int or_split_result = 0; // 1: every case closed
+
+    // false: the disjunction is not of this form on the current state (or one
+    // of its parts holds already). With true and no case: no part can hold.
+    bool uq_or_cases(const std::vector<std::pair<Poly, mpz_class>> &disj, std::vector<UqOrCase> &out)
+    {
+        out.clear();
+        std::set<int> atoms;
+        for (const auto &[poly, n] : disj)
+        {
+            const Poly r = reduce_mod(uq_rewrite(poly), n);
+            if (r.empty())
+                return false; // holds already
+            if (poly_constant(r))
+                continue; // cannot hold
+            int a = -1;
+            mpz_class c1 = 0, c0 = 0;
+            for (const auto &[mono, coeff] : r)
+            {
+                if (mono.empty())
+                    c0 = coeff;
+                else if (mono.size() == 1 && a < 0)
+                {
+                    a = mono[0];
+                    c1 = coeff;
+                }
+                else
+                    return false;
+            }
+            mpz_class inv;
+            if (a < 0 || !bounded[a] || mpz_invert(inv.get_mpz_t(), c1.get_mpz_t(), n.get_mpz_t()) == 0)
+                return false;
+            atoms.insert(a);
+            const mpz_class residue = mod_of(-c0 * inv, n);
+            const mpz_class first = bounds[a].lo + mod_of(residue - bounds[a].lo, n);
+            if (first > bounds[a].hi)
+                continue; // no value of the class within the bounds
+            if (first + n <= bounds[a].hi)
+                return false; // more than one value
+            out.push_back({a, first});
+        }
+        // (the parts in one atom only are the domain of that atom: uq_or_domains)
+        return out.empty() || atoms.size() >= 2;
+    }
+
+    // true: every model of the current state is excluded.
+    bool uq_or_split(std::vector<std::size_t> &pending, const std::vector<mpz_class> &mod_moduli,
+                     std::unordered_set<std::string> &known, int depth)
+    {
+        if (over_budget())
+            return false;
+        uq_classes();
+        std::vector<UqOrCase> cases;
+        bool found = false;
+        for (const std::vector<std::pair<Poly, mpz_class>> &disj : uq_or_mods)
+            if (uq_or_cases(disj, cases))
+            {
+                found = true;
+                break;
+            }
+        if (!found || depth >= 6)
+        {
+            LOG_DEBUG(log, "rangelift",
+                      "or split, depth " + std::to_string(depth) +
+                          (found ? ": too deep" : ": no disjunction left to split on"));
+            return false;
+        }
+        for (const UqOrCase &c : cases)
+        {
+            if (or_split_cases >= 64 || over_budget())
+                return false;
+            ++or_split_cases;
+            SavedState saved = save_state();
+            std::unordered_set<std::string> case_known = known;
+            std::vector<std::size_t> case_pending = pending;
+            Poly assume = poly_atom(c.atom);
+            add_scaled(assume, poly_const(c.value), -1);
+            eqs.push_back(make_fact(assume));
+            case_known.insert(normal_key(assume));
+            bounds[c.atom] = Interval{c.value, c.value};
+            products_seen = static_cast<std::size_t>(-1);
+            tighten();
+            if (!contradiction)
+                uq_static(case_pending, case_known);
+            if (!contradiction)
+                fix_atoms(case_known);
+            if (!contradiction)
+                refute_negated();
+            if (!contradiction)
+                uq_stage(case_pending, mod_moduli, case_known, true);
+            const bool closed = contradiction || uq_or_split(case_pending, mod_moduli, case_known, depth + 1);
+            LOG_DEBUG(log, "rangelift",
+                      "or split, depth " + std::to_string(depth) + ": " + atom_text[c.atom] + " = " +
+                          c.value.get_str() + (closed ? ": no model" : ": open"));
+            restore_state(saved);
+            uq_classes(); // (the classes of the case are not those of this state)
+            products_seen = static_cast<std::size_t>(-1);
+            if (!closed)
+                return false;
+        }
+        return true;
+    }
+
+    // ---- the search and the case analysis in a child process -----------------------
+    // uq_guess() and uq_enumerate() build terms in the z3 context (every
+    // assertion written out over the integers, and its copies with values
+    // substituted). Terms built here change what the solver does with the same
+    // assertions afterwards, so a probe that decides nothing would no longer be
+    // without effect. Both therefore run in a forked child. The parent reads
+    // the outcome and the counters from a pipe; for a model it reads the values
+    // of the atoms and checks them itself with uq_check() - only then does the
+    // parent build terms, and then the assertions are replaced by the model.
+    std::vector<mpz_class> found_val;
+    std::vector<char> found_assigned;
+
+    // The conditions of uq_system() that need no new term.
+    bool uq_system_possible()
+    {
+        if (mods.empty() || uq_native_state < 0)
+            return false;
+        const mpz_class &p = mods[0].n;
+        for (const ModFact &m : mods)
+            if (m.n != p)
+                return false;
+        for (const ModFact &m : negated)
+            if (m.n != p)
+                return false;
+        if (p < 2 || !is_prime(p))
+            return false;
+        for (std::size_t v = 0; v < atom_term.size(); ++v)
+            if (!bounded[v] || bounds[v].lo < 0 || bounds[v].hi >= p || !is_uninterpreted_const(atom_term[v]) ||
+                !atom_term[v].get_sort().is_int())
+                return false;
+        return true;
+    }
+
+    // enumerate: uq_enumerate(seconds); otherwise uq_guess(seconds, 0, small_field_only).
+    // 1: a model (model_found and model_values are set); -1: no model exists; 0: no result.
+    int uq_search_child(bool enumerate, double seconds, bool small_field_only)
+    {
+        if (model_found || contradiction || seconds <= 0 || !uq_system_possible())
+            return 0;
+        if (small_field_only && mpz_sizeinbase(mods[0].n.get_mpz_t(), 2) > opt.uniq_guess_long_bits)
+            return 0;
+        int fd[2];
+        if (::pipe(fd) != 0)
+            return 0;
+        const pid_t pid = ::fork();
+        if (pid < 0)
+        {
+            ::close(fd[0]);
+            ::close(fd[1]);
+            return 0;
+        }
+        if (pid == 0)
+        {
+            ::close(fd[0]);
+            ::prctl(PR_SET_PDEATHSIG, SIGKILL);
+            int r = 0;
+            try
+            {
+                r = enumerate ? uq_enumerate(seconds) : (uq_guess(seconds, 0, small_field_only) ? 1 : 0);
+            }
+            catch (...)
+            {
+                r = 0;
+            }
+            std::ostringstream out;
+            out.precision(17);
+            out << r << ' ' << guess_attempts << ' ' << guess_checked << ' ' << enum_nodes << ' ' << enum_leaves << ' '
+                << guess_used << ' ' << enum_used << ' ' << uq_native_state << '\n';
+            if (r == 1 && found_assigned.size() == atom_term.size())
+                for (std::size_t v = 0; v < found_assigned.size(); ++v)
+                    if (found_assigned[v])
+                        out << v << ' ' << found_val[v].get_str() << '\n';
+            out << "end\n";
+            const std::string text = out.str();
+            std::size_t done = 0;
+            while (done < text.size())
+            {
+                const ssize_t n = ::write(fd[1], text.data() + done, text.size() - done);
+                if (n > 0)
+                    done += static_cast<std::size_t>(n);
+                else if (errno != EINTR)
+                    break;
+            }
+            ::close(fd[1]);
+            ::_exit(0);
+        }
+        ::close(fd[1]);
+        std::string text;
+        const auto deadline = clk::now() + std::chrono::duration<double>(seconds + 20.0);
+        bool timed_out = false;
+        for (;;)
+        {
+            const long long left =
+                std::chrono::duration_cast<std::chrono::milliseconds>(deadline - clk::now()).count();
+            if (left <= 0)
+            {
+                timed_out = true;
+                break;
+            }
+            struct pollfd pfd = {fd[0], POLLIN, 0};
+            const int rc = ::poll(&pfd, 1, static_cast<int>(std::min<long long>(left, 1000)));
+            if (rc < 0 && errno != EINTR)
+                break;
+            if (rc <= 0)
+                continue;
+            char buf[65536];
+            const ssize_t n = ::read(fd[0], buf, sizeof buf);
+            if (n > 0)
+                text.append(buf, static_cast<std::size_t>(n));
+            else if (n == 0 || errno != EINTR)
+                break;
+        }
+        ::close(fd[0]);
+        if (timed_out)
+            ::kill(pid, SIGKILL);
+        int status = 0;
+        while (::waitpid(pid, &status, 0) < 0 && errno == EINTR)
+        {
+        }
+        // complete only with the last line "end"
+        if (text.size() < 4 || text.compare(text.size() - 4, 4, "end\n") != 0)
+            return 0;
+        std::istringstream in(text);
+        int r = 0, native_state = 0;
+        std::size_t attempts = 0, checked = 0, nodes = 0, leaves = 0;
+        double g_used = 0, e_used = 0;
+        if (!(in >> r >> attempts >> checked >> nodes >> leaves >> g_used >> e_used >> native_state))
+            return 0;
+        guess_attempts = attempts;
+        guess_checked = checked;
+        enum_nodes = nodes;
+        enum_leaves = leaves;
+        guess_used = g_used;
+        enum_used = e_used;
+        if (native_state < 0)
+            uq_native_state = -1; // the assertions cannot be written out: no further attempt
+        if (enumerate)
+            enum_result = r == 1 ? 0 : r; // (a model counts once the parent has checked it)
+        if (r == -1 && enumerate)
+            return -1;
+        if (r != 1)
+            return 0;
+        std::vector<mpz_class> val(atom_term.size());
+        std::vector<char> assigned(atom_term.size(), 0);
+        std::string token;
+        while (in >> token && token != "end")
+        {
+            std::string value;
+            if (!(in >> value))
+                return 0;
+            const std::size_t v = std::stoul(token);
+            if (v >= val.size() || val[v].set_str(value, 10) != 0)
+                return 0;
+            assigned[v] = 1;
+        }
+        // The parent's own check of the reported values (terms are built from here on).
+        UqSystem S;
+        if (!uq_system(S) || uq_check(val, &assigned) != 1)
+            return 0;
+        model_found = true;
+        if (enumerate)
+            enum_result = 1;
+        return 1;
+    }
+
+    // --range-lift-uniq-refute-only: the stage on a copy of the state, like a
+    // case of a case split. true: a contradiction, which is kept (the input
+    // has no model). false: the facts, bounds and counters are those from
+    // before the call, so what follows is the derivation of a run without the
+    // stage; only the counters of the stage and of its Singular runs stay, and
+    // the time spent is added to the limit of the derivation.
+    bool uq_probe(const std::vector<std::size_t> &pending, const std::vector<mpz_class> &mod_moduli,
+                  const std::unordered_set<std::string> &known)
+    {
+        SavedState saved = save_state();
+        std::unordered_set<std::string> probe_known = known;
+        std::vector<std::size_t> probe_pending = pending;
+        const bool saved_bounds_changed = bounds_changed;
+        const double saved_used = exact_work_used, saved_free = exact_work_free;
+        const bool saved_exhausted = exact_work_exhausted;
+        const double saved_limit = limit_s;
+        const double t0 = elapsed();
+        limit_s = std::min(limit_s, t0 + opt.uniq_probe_seconds);
+        if (opt.uniq_guess)
+        {
+            // a short search first: most models are found within a few attempts
+            uq_classes();
+            if (opt.uniq_or_domains && uq_or_domains() && !contradiction)
+                tighten();
+            if (!contradiction && uq_search_child(false, std::min(0.25, opt.uniq_guess_seconds), false) == 1)
+            {
+                limit_s = saved_limit;
+                return false; // model_found is set
+            }
+        }
+        if (!contradiction)
+            refute_negated();
+        if (!contradiction)
+            uq_stage(probe_pending, mod_moduli, probe_known, true);
+        if (!contradiction && opt.uniq_or_split && uq_or_split(probe_pending, mod_moduli, probe_known, 0))
+        {
+            or_split_result = 1;
+            contradiction = true; // every case of the disjunctions is closed
+        }
+        if (opt.uniq_enum && !contradiction)
+        {
+            // the case analysis over values, with the bounds and facts the stage
+            // found: it stops by itself after 22 splits on a path, and has its
+            // own time limit
+            limit_s = saved_limit + (elapsed() - t0);
+            const int r = uq_search_child(true, opt.uniq_enum_seconds, false);
+            if (r > 0)
+            {
+                limit_s = saved_limit;
+                return false; // model_found is set
+            }
+            if (r < 0)
+                contradiction = true; // every case is closed: no model
+        }
+        if (contradiction)
+        {
+            limit_s = saved_limit;
+            return true;
+        }
+        if (opt.uniq_guess)
+        {
+            // the longer search, with the bounds the stage found (its own
+            // time limit); only in a small field
+            limit_s = saved_limit + (elapsed() - t0);
+            if (uq_search_child(false, opt.uniq_guess_seconds, true) == 1)
+                return false;
+        }
+        const Stats probe = stats;
+        restore_state(saved);
+        bounds_changed = saved_bounds_changed;
+        exact_work_used = saved_used;
+        exact_work_free = saved_free;
+        exact_work_exhausted = saved_exhausted;
+        stats.uniq_linear_facts = probe.uniq_linear_facts;
+        stats.uniq_radix_facts = probe.uniq_radix_facts;
+        stats.uniq_gb_facts = probe.uniq_gb_facts;
+        stats.uniq_gb_blocks = probe.uniq_gb_blocks;
+        stats.uniq_rounds = probe.uniq_rounds;
+        stats.singular_runs = probe.singular_runs;
+        stats.singular_timeouts = probe.singular_timeouts;
+        stats.singular_failures = probe.singular_failures;
+        limit_s = saved_limit + (elapsed() - t0);
+        LOG_DEBUG(log, "rangelift",
+                  "uniq probe: no contradiction in " + std::to_string(elapsed() - t0) +
+                      " s; its facts are dropped");
+        return false;
+    }
+
     // top: the derivation itself, not a case of a case split
     void run_rounds(std::size_t rounds, std::vector<std::size_t> &pending,
                     const std::vector<mpz_class> &moduli, const std::vector<mpz_class> &mod_moduli,
@@ -4762,6 +7709,29 @@ struct Prepass::Impl
             if (fresh)
                 tighten();
             fresh |= fix_atoms(known);
+            if (uq_enabled() && !contradiction)
+            {
+                if (!opt.uniq_refute_only)
+                {
+                    fresh |= uq_stage(pending, mod_moduli, known, top);
+                    if (top && round == 0 && opt.uniq_or_split && !contradiction &&
+                        uq_or_split(pending, mod_moduli, known, 0))
+                    {
+                        or_split_result = 1;
+                        contradiction = true;
+                    }
+                    if (top && round == 0 && opt.uniq_guess && !contradiction &&
+                        uq_search_child(false, std::min(0.25, opt.uniq_guess_seconds), false) != 1)
+                        uq_search_child(false, opt.uniq_guess_seconds, true);
+                    if (top && round == 0 && opt.uniq_enum && !contradiction && !model_found &&
+                        uq_search_child(true, opt.uniq_enum_seconds, false) < 0)
+                        contradiction = true;
+                }
+                else if (top && round == 0)
+                    uq_probe(pending, mod_moduli, known);
+                if (contradiction || model_found)
+                    break;
+            }
             // The first round: probes and the refutation of the property
             // before the Groebner bases (which may use up the budget on large
             // inputs). A second probe sees a disjunct the first one turned
@@ -4825,7 +7795,8 @@ struct Prepass::Impl
             if (contradiction)
                 return;
             const auto t0 = clk::now();
-            const bool implied = reduces_to_zero(m.fact.poly, m.n);
+            const bool implied = reduces_to_zero(m.fact.poly, m.n) ||
+                                 (opt.uniq_alias && uq_zero(m.fact.poly, m.n));
             LOG_DEBUG(log, "rangelift",
                       std::string("negated congruence mod ") + m.n.get_str() +
                           (implied ? ": refuted" : ": not refuted") + " in " +
@@ -5202,6 +8173,11 @@ struct Prepass::Impl
         for (std::size_t i = 0; i < mods.size(); ++i)
             pending[i] = i;
         run_rounds(opt.rounds, pending, moduli, mod_moduli, known, true);
+        if (model_found)
+        {
+            lifted.clear(); // the result is the model: no facts are added
+            return;
+        }
         case_splits(pending, moduli, mod_moduli, known);
         refute_negated();
         {
@@ -5227,7 +8203,10 @@ struct Prepass::Impl
                 }
         }
         if (contradiction)
+        {
             add("infeasible", 0, poly_const(1), known); // 1 = 0: the input has no model
+            stats.infeasible = true;
+        }
     }
 
     // ---- output ------------------------------------------------------------
@@ -5400,6 +8379,16 @@ const Stats &Prepass::stats() const
     return impl_->stats;
 }
 
+bool Prepass::has_model() const
+{
+    return impl_->model_found;
+}
+
+const std::vector<std::pair<z3::expr, z3::expr>> &Prepass::model() const
+{
+    return impl_->model_values;
+}
+
 std::string Prepass::summary() const
 {
     const Stats &s = impl_->stats;
@@ -5454,6 +8443,29 @@ std::string Prepass::summary() const
             << (impl_->x_timed_out ? ", time limit" : "") << ")";
     if (impl_->exact_work_exhausted)
         out << " exact interval work limit";
+    if (impl_->uq_enabled())
+        out << " uniq (linear " << s.uniq_linear_facts << ", radix " << s.uniq_radix_facts
+            << ", small-gb " << s.uniq_gb_facts << " from " << s.uniq_gb_blocks
+            << " block(s), passes " << s.uniq_rounds
+            << (impl_->opt.uniq_refute_only ? (s.infeasible ? ", refute only: kept" : ", refute only: dropped") : "")
+            << ")";
+    if (impl_->opt.uniq_guess)
+        out << " guess (" << impl_->guess_attempts << " attempts, " << impl_->guess_checked << " checked, "
+            << impl_->guess_used << " s, " << (impl_->model_found ? "model found" : "no model") << ")";
+    if (impl_->opt.uniq_enum)
+        out << " enum (" << impl_->enum_nodes << " nodes, " << impl_->enum_leaves << " to the solver, "
+            << impl_->enum_used << " s, "
+            << (impl_->enum_result == 1 ? "model" : impl_->enum_result == -1 ? "no model exists" : "no result")
+            << ")";
+    if (impl_->opt.uniq_defs || impl_->opt.uniq_products)
+        out << " products (subst " << impl_->uq_subst_facts << ", " << impl_->products_queries << " LP queries, "
+            << impl_->products_learned << " learned, " << impl_->products_nodes << " case(s), "
+            << impl_->products_used << " s, " << (impl_->products_refuted ? "refuted" : "not refuted") << ")";
+    if (impl_->opt.uniq_or_split)
+        out << " or-split (" << impl_->or_split_cases << " case(s), "
+            << (impl_->or_split_result == 1 ? "all closed" : "open") << ")";
+    if (impl_->opt.bitsum_lift_only)
+        out << " bitsum-lift-only (" << impl_->bitsum_refused << " lift(s) refused)";
     return out.str();
 }
 

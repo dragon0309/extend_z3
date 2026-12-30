@@ -111,6 +111,36 @@ bool parse_range_lift_option(int &index, int argc, char **argv,
         out.int_infer_cond = false;
     else if (option == "--range-lift-no-int-disj")
         out.int_disj_refute = false;
+    else if (option == "--range-lift-linear")
+        out.uniq_linear = true;
+    else if (option == "--range-lift-radix")
+        out.uniq_radix = true;
+    else if (option == "--range-lift-alias")
+        out.uniq_alias = true;
+    else if (option == "--range-lift-small-gb")
+        out.uniq_small_gb = true;
+    else if (option == "--range-lift-gb-skip-implied")
+        out.uniq_gb_skip_implied = true;
+    else if (option == "--range-lift-uniq")
+        out.uniq_linear = out.uniq_radix = out.uniq_alias = out.uniq_small_gb = out.uniq_or_domains = true;
+    else if (option == "--range-lift-or-domains")
+        out.uniq_or_domains = true;
+    else if (option == "--range-lift-guess")
+        out.uniq_guess = true;
+    else if (option == "--range-lift-enum")
+        out.uniq_enum = true;
+    else if (option == "--range-lift-defs")
+        out.uniq_defs = true;
+    else if (option == "--range-lift-products")
+        out.uniq_products = true;
+    else if (option == "--range-lift-or-split")
+        out.uniq_or_split = true;
+    else if (option == "--range-lift-bitsum-lift-only")
+        out.bitsum_lift_only = true;
+    else if (option == "--range-lift-or-bits")
+        out.uniq_or_domains = out.uniq_or_bits_only = true;
+    else if (option == "--range-lift-uniq-refute-only")
+        out.uniq_refute_only = true;
     else if (option == "--range-lift-early-refute")
     {
         if (index + 1 >= argc)
@@ -165,6 +195,9 @@ bool parse_range_lift_option(int &index, int argc, char **argv,
             {"--range-lift-case-rounds", &out.case_rounds, 1},
             {"--range-lift-int-infer-rounds", &out.int_infer_rounds, 1},
             {"--range-lift-singular-mem-mb", &out.singular_mem_mb, 0},
+            {"--range-lift-uniq-elim-min-width", &out.uniq_elim_min_width, 1},
+            {"--range-lift-uniq-gb-tiers", &out.uniq_gb_tiers, 1},
+            {"--range-lift-guess-long-bits", &out.uniq_guess_long_bits, 0},
         };
         struct SecondsOption
         {
@@ -180,6 +213,12 @@ bool parse_range_lift_option(int &index, int argc, char **argv,
             {"--range-lift-lp-probe-timeout", &out.lp_probe_timeout},
             {"--range-lift-case-budget", &out.case_budget},
             {"--range-lift-int-infer-seconds", &out.int_infer_seconds},
+            {"--range-lift-uniq-gb-timeout", &out.uniq_gb_timeout},
+            {"--range-lift-uniq-gb-total", &out.uniq_gb_total},
+            {"--range-lift-uniq-probe-seconds", &out.uniq_probe_seconds},
+            {"--range-lift-guess-seconds", &out.uniq_guess_seconds},
+            {"--range-lift-enum-seconds", &out.uniq_enum_seconds},
+            {"--range-lift-products-seconds", &out.uniq_products_seconds},
         };
         for (const CountOption &count : counts)
         {
@@ -983,6 +1022,17 @@ void print_usage(std::ostream &os, const char *program)
           " [--range-lift-no-int-infer] [--range-lift-no-int-cond] [--range-lift-no-int-disj]"
           " [--range-lift-int-infer-rounds <N>] [--range-lift-int-infer-seconds <SECONDS>]"
           " [--range-lift-lp-dump <FILE>]"
+          " [--range-lift-uniq] [--range-lift-linear] [--range-lift-radix] [--range-lift-alias]"
+          " [--range-lift-small-gb] [--range-lift-gb-skip-implied]"
+          " [--range-lift-uniq-refute-only] [--range-lift-uniq-probe-seconds <SECONDS>]"
+          " [--range-lift-or-domains] [--range-lift-guess] [--range-lift-guess-seconds <SECONDS>]"
+          " [--range-lift-enum] [--range-lift-enum-seconds <SECONDS>]"
+          " [--range-lift-defs] [--range-lift-products] [--range-lift-products-seconds <SECONDS>]"
+          " [--range-lift-or-split] [--range-lift-bitsum-lift-only] [--range-lift-or-bits]"
+          " [--range-lift-guess-long-bits <N>]"
+          " [--range-lift-uniq-elim-min-width <N>]"
+          " [--range-lift-uniq-gb-tiers <N>] [--range-lift-uniq-gb-timeout <SECONDS>]"
+          " [--range-lift-uniq-gb-total <SECONDS>]"
        << util::eq_callback_usage()
        << " [--show-model]"
           " [--rewrite-log] [--disable-groebner-ring-order]\n";

@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "util/logger.hpp"
@@ -50,6 +51,16 @@ struct Stats
     std::size_t singular_runs = 0;
     std::size_t singular_timeouts = 0;
     std::size_t singular_failures = 0;
+    // bit uniqueness (--range-lift-linear, -radix, -alias, -small-gb): the
+    // facts of each kind (also counted in gb_facts), the blocks given to
+    // Singular, and the passes of the stage
+    std::size_t uniq_linear_facts = 0;
+    std::size_t uniq_radix_facts = 0;
+    std::size_t uniq_gb_facts = 0;
+    std::size_t uniq_gb_blocks = 0;
+    std::size_t uniq_rounds = 0;
+    // the prepass derived 1 = 0: the top-level facts have no model
+    bool infeasible = false;
     double seconds = 0.0;
 };
 
@@ -73,6 +84,12 @@ public:
 
     const Stats &stats() const;
     std::string summary() const;
+
+    // --range-lift-guess: a model of the assertions was found and checked.
+    // model() gives a value for every constant; the assertions (c = value)
+    // have this model only.
+    bool has_model() const;
+    const std::vector<std::pair<z3::expr, z3::expr>> &model() const;
 
 private:
     struct Impl;
