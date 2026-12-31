@@ -7,12 +7,15 @@ namespace util::rangelift
 {
 
 // Parameters of the range-lifting prepass (work/rangelift_prepass_spec.md,
-// section 5). The defaults are the ones of scripts/rangelift_prepass.py.
+// section 5). The defaults are the ones of scripts/rangelift_prepass.py,
+// except the number of rounds (4 there).
 struct Options
 {
     // Singular executable used for Groebner bases over the integers.
     std::string singular = "Singular";
-    std::size_t rounds = 4;
+    // At most this many rounds; a round that finds nothing new is the last
+    // one. The mul_cor_32b products of input/multimod_cav25 need up to 7.
+    std::size_t rounds = 7;
     // Constants that multiply a single atom, tried as extra moduli.
     std::size_t aux_moduli = 8;
     std::size_t local_depth = 2;
