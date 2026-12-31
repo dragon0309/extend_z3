@@ -378,7 +378,8 @@ ModelCheckResult EqmodEngine::check_model(
 
     // With every constant valued by the model, the arguments become ground
     // Poly terms whose only symbols are PVar indeterminates. A model value can
-    // be any exponent; lowering would abort the process above its limit.
+    // be any exponent; above its limit lowering raises ExponentLimitError,
+    // which stops the run, so such a model is turned down here first.
     auto evaluate = [&](const expr &term, const std::string &tag)
     {
         const expr value = candidate.eval(term, true);

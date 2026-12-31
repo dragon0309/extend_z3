@@ -57,6 +57,28 @@ using Poly = std::map<Mono, mpz_class>; // monomial -> non-zero coefficient
 constexpr std::size_t max_poly_terms = 20000;
 constexpr unsigned max_power = 16;
 
+// The scripts given to Singular compute in the dp order over the integers,
+// where Singular does not notice an exponent that outgrows its field, which
+// can be as narrow as 16 bits. The scripts therefore set
+// "degBound = singular_degree_bound", and are not run when a polynomial they
+// contain has a larger total degree. Singular then drops every S-polynomial
+// whose degree is above the bound before it works on it; it never drops a
+// generator, hence the test on the input. Every element of its working basis
+// so has a total degree of at most the bound. The S-polynomial of two of them
+// has one of at most twice the bound, 65,534, and in the dp order a reduction
+// does not raise the total degree: no exponent reaches 65,536. A basis that
+// the bound cut short still consists of elements of the ideal, which is all
+// that the facts taken from it need.
+constexpr std::size_t singular_degree_bound = 32767;
+
+bool within_singular_degree_bound(const Poly &p)
+{
+    for (const auto &[mono, coeff] : p)
+        if (mono.size() > singular_degree_bound)
+            return false;
+    return true;
+}
+
 struct Unsupported : std::runtime_error
 {
     using std::runtime_error::runtime_error;
@@ -708,6 +730,19 @@ struct SingularRun
     int exit_status = -1;
     std::vector<std::string> lines;
 };
+
+// True when Singular reported an error during the run. Singular goes on with
+// the next statement after one that failed, and a variable that the failed
+// statement was to assign keeps its old value: what such a run prints for one
+// ideal can be the result of the ideal before it. An error is printed as
+// "   ? ..."; the lines of a run are kept without white space.
+bool reported_error(const SingularRun &run)
+{
+    for (const std::string &line : run.lines)
+        if (!line.empty() && line[0] == '?')
+            return true;
+    return false;
+}
 
 // An anonymous in-memory file with the given contents (close-on-exec); a
 // child reads it as /proc/self/fd/3 after dup2(fd, 3). Nothing is left behind
@@ -4031,15 +4066,17 @@ struct Prepass::Impl
                       ", " + std::to_string(run.lines.size()) + " lines");
         std::lock_guard<std::mutex> lock(stats_mutex);
         ++stats.singular_runs;
+        const bool error = reported_error(run);
         if (run.timed_out)
             ++stats.singular_timeouts;
-        else if (!run.started || run.exit_status != 0)
+        else if (!run.started || run.exit_status != 0 || error)
         {
             ++stats.singular_failures;
             if (stats.singular_failures == 1)
                 LOG_WARN(log, "rangelift",
                          "Singular run failed (executable \"" + singular_exe +
-                             "\", exit status " + std::to_string(run.exit_status) + ")");
+                             "\", exit status " + std::to_string(run.exit_status) +
+                             (error ? ", it reported an error" : "") + ")");
         }
         return run;
     }
@@ -4066,9 +4103,14 @@ struct Prepass::Impl
         all.erase(std::unique(all.begin(), all.end()), all.end());
         if (all.empty())
             return out;
+        for (const auto &block : blocks)
+            for (const Fact *f : block)
+                if (!within_singular_degree_bound(f->poly))
+                    return out;
         const RingNames names(all, atom_term.size());
         std::string script = "short=0;\nring r = integer, (" + names.declaration() +
-                             "), dp;\nideal I; ideal G; int i;\n";
+                             "), dp;\ndegBound = " + std::to_string(singular_degree_bound) +
+                             ";\nideal I; ideal G; int i;\n";
         const std::string modulus = n.get_str();
         for (std::size_t k = 0; k < blocks.size(); ++k)
         {
@@ -4091,8 +4133,9 @@ struct Prepass::Impl
                      "GB mod " + n.get_str() + ", " + std::to_string(blocks.size()) +
                          " ideal(s), " + std::to_string(all.size()) + " vars");
         // Only the output of a complete run: every polynomial printed by a run
-        // that did not finish normally could be a prefix of a longer one.
-        if (run.timed_out || run.exit_status != 0 ||
+        // that did not finish normally could be a prefix of a longer one. And
+        // nothing of a run in which Singular reported an error.
+        if (run.timed_out || run.exit_status != 0 || reported_error(run) ||
             std::find(run.lines.begin(), run.lines.end(), "@@END") == run.lines.end())
             return out;
 
@@ -4185,9 +4228,19 @@ struct Prepass::Impl
         all.erase(std::unique(all.begin(), all.end()), all.end());
         if (all.empty())
             return out;
+        for (const Check &c : checks)
+        {
+            for (const Poly *p : c.facts)
+                if (!within_singular_degree_bound(*p))
+                    return out;
+            for (const Poly &p : c.candidates)
+                if (!within_singular_degree_bound(p))
+                    return out;
+        }
         const RingNames names(all, atom_term.size());
         std::string script = "short=0;\nring r = integer, (" + names.declaration() +
-                             "), dp;\nideal I; ideal G;\n";
+                             "), dp;\ndegBound = " + std::to_string(singular_degree_bound) +
+                             ";\nideal I; ideal G;\n";
         for (std::size_t k = 0; k < checks.size(); ++k)
         {
             script += "I = ";
@@ -4208,6 +4261,10 @@ struct Prepass::Impl
             singular(script, timeout,
                      "redundancy check, " + std::to_string(checks.size()) + " ideal(s), " +
                          std::to_string(all.size()) + " vars");
+        // No verdict is taken from a run in which Singular reported an error:
+        // every candidate stays.
+        if (reported_error(run))
+            return out;
         // After a timeout, the blocks printed completely are still usable
         // (a missing verdict only keeps a candidate).
         std::vector<std::vector<bool>> seen(checks.size());

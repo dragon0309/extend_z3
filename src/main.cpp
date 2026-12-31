@@ -468,6 +468,16 @@ static bool poly_mentions_ring_var(poly value, const std::vector<int> &ring_vars
     return false;
 }
 
+// An exponent above the limit was met at some point of this run
+// (util/singular_poly.hpp): the run ends with that error, also when the
+// code that met it caught the error and went on.
+static void stop_if_exponent_limit_exceeded()
+{
+    if (util::singular::exponent_limit_exceeded())
+        throw util::singular::ExponentLimitError(
+            util::singular::exponent_limit_message());
+}
+
 static EqPCompiled compile_eqP_singular(const expr &atom, const expr &A, const expr &B,
                                         const std::string &label,
                                         const IndetEnv &env,
@@ -4120,6 +4130,9 @@ int main(int argc, char **argv)
                 }
             }
             auto solve_t1 = clk::now();
+            // Whatever caught an exponent limit error during the search went
+            // on without that computation; its result is not reported.
+            stop_if_exponent_limit_exceeded();
             summary.solve_time = std::chrono::duration_cast<std::chrono::nanoseconds>(solve_t1 - solve_t0);
             summary.result = r;
             cli::report::finish_timed_row(
@@ -4186,6 +4199,9 @@ int main(int argc, char **argv)
                 summary.unknown_reason = s.reason_unknown();
                 std::cout << "Reason unknown: " << summary.unknown_reason << "\n";
             }
+            // The model check lowers terms too; an error of its own was
+            // turned into a failed check above.
+            stop_if_exponent_limit_exceeded();
             if (SHOW_MODEL && r == sat)
             {
                 // A model the check rejected is no counterexample.
@@ -4235,6 +4251,16 @@ int main(int argc, char **argv)
         runlog.flush();
         std::cerr << "\n";
         std::cerr << "Z3 error: " << ex.msg() << "\n";
+        // An error raised inside a callback reaches this point as a Z3
+        // exception that no longer carries its text.
+        if (util::singular::exponent_limit_exceeded())
+        {
+            const std::string detail =
+                util::singular::exponent_limit_message();
+            runlog << "Error: " << detail << "\n";
+            runlog.flush();
+            std::cerr << "Error: " << detail << "\n";
+        }
         return 1;
     }
     catch (const std::exception &ex)

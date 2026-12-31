@@ -1066,8 +1066,13 @@ struct MembershipProcessPool::Impl
                         "failed to receive GB process-pool response");
                 WorkerResponse response = decode_response(response_frame);
                 if (!response.ok)
+                {
+                    // The worker's own record of an exponent limit error dies
+                    // with the worker; keep it in this process.
+                    note_exponent_limit_in(response.error);
                     throw std::runtime_error(
                         "GB worker failed: " + response.error);
+                }
                 output.base_groebner.calls += response.base_groebner.calls;
                 output.base_groebner.elapsed += response.base_groebner.elapsed;
                 for (auto &[index, result] : response.groups)

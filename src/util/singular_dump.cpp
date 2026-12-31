@@ -8,6 +8,7 @@
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -238,6 +239,77 @@ std::uint64_t next_available_id()
     return greatest + 1;
 }
 
+// In a few places Singular notices an overflow itself ("OVERFLOW..", for
+// instance when the total degree of a polynomial under reduction reaches the
+// field's range); it then stops the computation and returns what it has. Its
+// messages of the call in progress are collected here, and the call is not
+// used when there was one. A message still goes to stderr the way Singular
+// prints it, so that one of a call that is not checked afterwards stays
+// visible.
+thread_local std::string t_singular_messages;
+
+void collect_singular_message(const char *message)
+{
+    if (message == nullptr)
+        return;
+    std::fprintf(stderr, "   ? %s\n", message);
+    std::fflush(stderr);
+    t_singular_messages += message;
+    t_singular_messages += ' ';
+}
+
+void before_singular_call()
+{
+    static std::once_flag installed;
+    std::call_once(installed, [] { WerrorS_callback = collect_singular_message; });
+    t_singular_messages.clear();
+    errorreported = 0;
+}
+
+void stop_on_singular_error(const char *what)
+{
+    if (!errorreported)
+        return;
+    errorreported = 0;
+    std::string text = t_singular_messages;
+    t_singular_messages.clear();
+    while (!text.empty() && text.back() == ' ')
+        text.pop_back();
+    if (text.find("OVERFLOW") != std::string::npos ||
+        text.find("exponent bound") != std::string::npos)
+        throw_exponent_limit(std::string("Singular reported \"") + text +
+                             "\" in " + what);
+    throw std::runtime_error(std::string("Singular reported \"") + text +
+                             "\" in " + what);
+}
+
+// Singular does not report an exponent that has outgrown its field. One that
+// fits the field but is above max_exponent, which a ring of few variables
+// allows, is refused here; value is freed before the error leaves.
+void require_exponents_within_limit(ideal &value, ring R, const char *where)
+{
+    // The guard of the ring (install_exponent_guard) saw a product overflow
+    // during the call that made value: it is not used.
+    if (exponent_limit_exceeded())
+    {
+        if (value)
+            id_Delete(&value, R);
+        throw ExponentLimitError(exponent_limit_message());
+    }
+    if (!value)
+        return;
+    try
+    {
+        for (int i = 0; i < IDELEMS(value); ++i)
+            check_exponents(value->m[i], R, where);
+    }
+    catch (...)
+    {
+        id_Delete(&value, R);
+        throw;
+    }
+}
+
 } // namespace
 
 void configure_dump(DumpConfig config)
@@ -273,7 +345,19 @@ ideal groebner(ideal input, ring R, const std::string &label)
 
     intvec *weights_value = nullptr;
     intvec **weights = &weights_value;
+    before_singular_call();
     ideal result = kStd(input, nullptr, testHomog, weights, nullptr, 0, 0, nullptr);
+    try
+    {
+        stop_on_singular_error("a Groebner basis computation");
+    }
+    catch (...)
+    {
+        if (result)
+            id_Delete(&result, R);
+        throw;
+    }
+    require_exponents_within_limit(result, R, "a Groebner basis element");
 
     if (!enabled)
         return result;
@@ -311,9 +395,22 @@ poly normal_form(ideal basis, poly target, ring R, const std::string &label)
     const std::vector<std::string> basis_text =
         enabled ? ideal_to_strings(basis, R) : std::vector<std::string>();
     const auto timing_started = std::chrono::steady_clock::now();
+    before_singular_call();
     poly result = kNF(basis, nullptr, target, 0, 0);
     record_normal_form(std::chrono::duration_cast<std::chrono::nanoseconds>(
         std::chrono::steady_clock::now() - timing_started));
+    try
+    {
+        stop_on_singular_error("a normal form");
+        if (exponent_limit_exceeded())
+            throw ExponentLimitError(exponent_limit_message());
+        check_exponents(result, R, "a normal form");
+    }
+    catch (...)
+    {
+        delete_poly_if_nonnull(result, R);
+        throw;
+    }
     if (!enabled)
         return result;
 
@@ -368,8 +465,24 @@ ideal lift(ideal source,
     const std::vector<std::string> submodule_text =
         enabled ? ideal_to_strings(submodule, R) : std::vector<std::string>();
 
+    before_singular_call();
     ideal result = idLift(source, submodule, remainder, FALSE, FALSE, FALSE, nullptr, GbDefault);
     rChangeCurrRing(R);
+    try
+    {
+        stop_on_singular_error("a lift");
+        if (remainder)
+            require_exponents_within_limit(*remainder, R, "a lift remainder");
+        require_exponents_within_limit(result, R, "a lift cofactor");
+    }
+    catch (...)
+    {
+        if (result)
+            id_Delete(&result, R);
+        if (remainder && *remainder)
+            id_Delete(remainder, R);
+        throw;
+    }
 
     if (!enabled)
         return result;

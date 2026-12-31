@@ -308,6 +308,7 @@ void RingEnv::build(coeffs coefficients,
     if (!R)
         throw std::runtime_error("rDefault returned null ring.");
     rComplete(R);
+    util::singular::install_exponent_guard(R);
     rChangeCurrRing(R);
 }
 
@@ -406,7 +407,7 @@ poly expr_to_poly_anyring(const z3::expr &value,
             return poly_one(R);
         poly result = expr_to_poly_anyring(value.arg(0), environment, mapping);
         for (unsigned index = 1; index < value.num_args(); ++index)
-            result = p_Mult_q(
+            result = poly_mul_owned(
                 result,
                 expr_to_poly_anyring(value.arg(index), environment, mapping),
                 R);
@@ -540,7 +541,7 @@ poly polyterm_to_singular_poly(
     {
         ScopedPolyOwner lhs(R, lower_child(0));
         ScopedPolyOwner rhs(R, lower_child(1));
-        return p_Mult_q(lhs.release(), rhs.release(), R);
+        return poly_mul_owned(lhs.release(), rhs.release(), R);
     }
     if (is_ctor(value, "PPow", 2))
     {
@@ -552,12 +553,9 @@ poly polyterm_to_singular_poly(
         if (exponent == 0)
             return poly_one(R);
         if (exponent > max_pow_expand)
-        {
-            std::cerr << "[fatal] PPow exponent too large: k=" << exponent
-                      << " > MAX_POW_EXPAND=" << max_pow_expand
-                      << " (refuse to expand; abort)\n";
-            std::exit(2);
-        }
+            throw_exponent_limit(
+                "PPow exponent " + std::to_string(exponent) + " is above " +
+                std::to_string(max_pow_expand));
         poly base = lower_child(0);
         if (exponent == 1)
             return base;

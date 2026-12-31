@@ -24,6 +24,7 @@
 #include "util/fmt_duration.hpp"
 #include "util/logger.hpp"
 #include "util/singular_dump.hpp"
+#include "util/singular_poly.hpp"
 
 using namespace z3;
 
@@ -1423,6 +1424,7 @@ namespace
             if (!R)
                 throw std::runtime_error("Singular rDefault failed");
             rComplete(R);
+            util::singular::install_exponent_guard(R);
             rChangeCurrRing(R);
         }
     };
@@ -1530,7 +1532,7 @@ namespace
         {
             poly a = singular_from_poly_expr(e.arg(0), d, idx, R);
             poly b = singular_from_poly_expr(e.arg(1), d, idx, R);
-            return p_Mult_q(a, b, R);
+            return util::singular::poly_mul_owned(a, b, R);
         }
         if (is_ctor(e, "PPow", 2))
         {
@@ -1541,7 +1543,7 @@ namespace
             for (int64_t i = 0; i < exp; ++i)
             {
                 poly base = singular_from_poly_expr(e.arg(0), d, idx, R);
-                acc = p_Mult_q(acc, base, R);
+                acc = util::singular::poly_mul_owned(acc, base, R);
             }
             return acc;
         }

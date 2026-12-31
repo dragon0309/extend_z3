@@ -214,6 +214,7 @@ ring EqmodEngine::degree_order_ring()
         if (m_degree_order_ring == nullptr)
             throw std::runtime_error("Singular rDefault failed for the dp ring");
         rComplete(m_degree_order_ring);
+        util::singular::install_exponent_guard(m_degree_order_ring);
         rChangeCurrRing(source);
     }
     return m_degree_order_ring;

@@ -17,9 +17,10 @@ namespace util::singular
 namespace lowering
 {
 
-// Largest PPow exponent polyterm_to_singular_poly expands; a larger one
-// aborts the process.
-inline constexpr std::int64_t max_pow_expand = 65536;
+// Largest PPow exponent polyterm_to_singular_poly expands, the same number
+// as util::singular::max_exponent; a larger one raises ExponentLimitError,
+// which stops the run.
+inline constexpr std::int64_t max_pow_expand = 65535;
 
 bool is_poly_sort(const z3::sort &value);
 bool is_ctor(const z3::expr &value, const char *name, unsigned arity);

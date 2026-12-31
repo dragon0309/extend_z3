@@ -101,7 +101,9 @@ bool extract_rule(poly generator, std::size_t source, ring R, Rule &out)
     return true;
 }
 
-poly power_copy(poly base, int exponent, ring R)
+// base^exponent. With checked, every product is refused when it would pass
+// the exponent limit; the caller leaves it out when no product can.
+poly power_copy(poly base, int exponent, ring R, bool checked)
 {
     poly result = util::singular::poly_one(R);
     for (int i = 0; i < exponent; ++i)
@@ -111,7 +113,9 @@ poly power_copy(poly base, int exponent, ring R)
             util::singular::delete_poly_if_nonnull(result, R);
             return nullptr;
         }
-        result = p_Mult_q(result, p_Copy(base, R), R);
+        result = checked ? util::singular::poly_mul_owned(
+                               result, p_Copy(base, R), R)
+                         : p_Mult_q(result, p_Copy(base, R), R);
     }
     return result;
 }
@@ -120,24 +124,54 @@ poly substitute_copy(poly input, int variable, poly rhs, ring R, bool &changed)
 {
     changed = false;
     poly result = nullptr;
+    // The largest exponent of rhs, read when the first term with the variable
+    // is met.
+    bool rhs_read = false;
+    unsigned long rhs_largest = 0;
+    const unsigned long limit = util::singular::max_exponent;
     for (poly term = input; term != nullptr; term = pNext(term))
     {
         const int exponent = p_GetExp(term, variable, R);
         changed = changed || exponent != 0;
 
         poly monomial = p_NSet(n_Copy(p_GetCoeff(term, R), R->cf), R);
+        unsigned long term_largest = 0;
         for (int i = 1; i <= R->N; ++i)
         {
             const int term_exponent = i == variable ? 0 : p_GetExp(term, i, R);
             if (term_exponent != 0)
+            {
                 p_SetExp(monomial, i, term_exponent, R);
+                term_largest = std::max(
+                    term_largest, static_cast<unsigned long>(term_exponent));
+            }
         }
         p_Setm(monomial, R);
 
-        poly replacement = power_copy(rhs, exponent, R);
-        poly rewritten_term = replacement == nullptr
-                                  ? nullptr
-                                  : p_Mult_q(monomial, replacement, R);
+        // No exponent of monomial * rhs^exponent is above
+        // term_largest + exponent * rhs_largest. Only when that bound passes
+        // the limit is every product checked for it.
+        bool checked = false;
+        if (exponent != 0)
+        {
+            if (!rhs_read)
+            {
+                rhs_largest = rhs != nullptr ? p_GetMaxExp(rhs, R) : 0;
+                rhs_read = true;
+            }
+            const unsigned long power = static_cast<unsigned long>(exponent);
+            checked = term_largest > limit || power > limit ||
+                      rhs_largest > limit ||
+                      term_largest + power * rhs_largest > limit;
+        }
+
+        poly replacement = power_copy(rhs, exponent, R, checked);
+        poly rewritten_term =
+            replacement == nullptr
+                ? nullptr
+                : checked ? util::singular::poly_mul_owned(
+                                monomial, replacement, R)
+                          : p_Mult_q(monomial, replacement, R);
         if (replacement == nullptr)
             util::singular::delete_poly_if_nonnull(monomial, R);
         if (rewritten_term != nullptr)
