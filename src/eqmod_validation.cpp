@@ -259,7 +259,8 @@ ModelCheckResult EqmodEngine::check_model(
     const std::vector<std::string> &indet_ring_names,
     const RingEnv &ring_environment,
     const CoeffVarMap &coefficients,
-    int coefficient_count)
+    int coefficient_count,
+    bool evaluate_assertions)
 {
     ModelCheckResult result;
     ring current_ring = engine_ring();
@@ -515,7 +516,20 @@ ModelCheckResult EqmodEngine::check_model(
                 " for its values");
     if (mismatches.empty())
     {
-        result.verified = true;
+        std::size_t violated = 0;
+        std::string example;
+        if (evaluate_assertions)
+            for (unsigned i = 0; i < assertions.size(); ++i)
+                if (!candidate.eval(assertions[i], true).is_true() &&
+                    violated++ == 0)
+                    example = describe(assertions[i]);
+        std::replace(example.begin(), example.end(), '\n', ' ');
+        result.verified = violated == 0;
+        if (violated != 0)
+            result.reason = std::to_string(violated) + " of " +
+                            std::to_string(assertions.size()) +
+                            " assertion(s) not true in the model, e.g. " +
+                            example;
         return result;
     }
 

@@ -335,6 +335,13 @@ ParseResult parse_options(int argc, char **argv)
             options.enable_auto_zero_lemmas = true;
         else if (arg == "--disable-final-fixed-value-check")
             options.enable_final_fixed_value_check = false;
+        else if (arg == "--no-int-propagation")
+            options.no_int_propagation = true;
+        else if (arg == "--no-int-constraints")
+        {
+            options.no_int_constraints = true;
+            options.no_int_propagation = true;
+        }
         else if (arg == "--minimal-fixed-watch")
             options.enable_minimal_fixed_watch = true;
         else if (arg == "--enable-eq-gb-live")
@@ -931,6 +938,20 @@ ParseResult parse_options(int argc, char **argv)
             std::move(options),
             "--eq-gb-reuse-base-basis is incompatible with "
             "--enable-eqmod-true-lemma-lift-antecedents");
+    if (options.no_int_propagation)
+    {
+        // Native range-lift facts are Int equalities handed to Z3; with
+        // --range-lift-int-facts-only no fact would be left at all.
+        if (options.range_lift.native_facts)
+            return error_result(
+                std::move(options),
+                std::string(options.no_int_constraints
+                                ? "--no-int-constraints"
+                                : "--no-int-propagation") +
+                    " cannot be combined with --range-lift-native-facts or "
+                    "--range-lift-int-facts-only");
+        options.enable_final_fixed_value_check = false;
+    }
     ParseResult result;
     result.options = std::move(options);
     result.ok = true;
@@ -952,7 +973,9 @@ void print_usage(std::ostream &os, const char *program)
           " [--enable-raw-poly-power-rules]"
           " [--enable-expression-growth-check]"
           " [--disable-rewrite-cache] [--verify-rewrite-lookups]"
-          " [--disable-final-fixed-value-check] [--minimal-fixed-watch]"
+          " [--disable-final-fixed-value-check] [--no-int-propagation]"
+          " [--no-int-constraints]"
+          " [--minimal-fixed-watch]"
           " [--enable-eq-gb-live]"
           " [--eq-gb-live-hybrid]"
           " [--eq-gb-live-partition-refinement]"

@@ -43,6 +43,7 @@
 #include "util/eq_callback.hpp"
 #include "util/implied_eq_partition_prepass.hpp"
 #include "util/implied_eq_partition_refiner.hpp"
+#include "util/int_abstraction.hpp"
 #include "util/live_global_eq_validator.hpp"
 #include "util/logger.hpp"
 #include "util/pconst_purification.hpp"
@@ -151,7 +152,8 @@ static void print_model_filtered(const z3::model &m, std::ostream &os = std::cou
         std::string name = fd.name().str();
 
         if (is_tracking_symbol_name(name) ||
-            util::purify::is_purification_constant_name(name))
+            util::purify::is_purification_constant_name(name) ||
+            util::intabs::is_hidden_constant_name(name))
             continue;
 
         if (fd.arity() != 0)
@@ -844,6 +846,24 @@ class PolyPropagator : public user_propagator_base, protected eqmod::EqmodEngine
         if (!m_registered_terms.insert((Z3_ast)e).second)
             return;
         this->add(e);
+    }
+
+    // The coefficient (dis)equalities of an eqP are registered only so that
+    // on_fixed_eqP can propagate them to Z3's integer arithmetic. With
+    // --no-int-propagation they are not handed to Z3 at all: registering them
+    // would already build them into Z3's arithmetic.
+    void register_eqp_coefficients(const EqPCompiled &cp)
+    {
+        if (g_cli.no_int_propagation)
+            return;
+        for (auto &e : cp.coeff_eqs)
+            tracked_add(e);
+        tracked_add(cp.coeff_neq_disj);
+        if (!g_cli.enable_minimal_fixed_watch)
+        {
+            for (auto &ci : cp.coeff_ints)
+                tracked_add(ci);
+        }
     }
 
     bool is_partition_prepass_trigger(const expr &term) const
@@ -2393,7 +2413,10 @@ class PolyPropagator : public user_propagator_base, protected eqmod::EqmodEngine
                             return;
                         }
                     }
-                    add_and_propagate_all(atom, cp.coeff_eqs);
+                    // With --no-int-propagation the atom is left to the Poly
+                    // side; final() reports it as not checked.
+                    if (!g_cli.no_int_propagation)
+                        add_and_propagate_all(atom, cp.coeff_eqs);
                 }
                 return;
             }
@@ -2410,7 +2433,8 @@ class PolyPropagator : public user_propagator_base, protected eqmod::EqmodEngine
                     conflict_with({atom});
                     return;
                 }
-                add_and_propagate_one(atom, cp.coeff_neq_disj);
+                if (!g_cli.no_int_propagation)
+                    add_and_propagate_one(atom, cp.coeff_neq_disj);
                 return;
             }
         }
@@ -2605,14 +2629,7 @@ public:
                                                   m_env, m_indet_ring_names, m_RE, m_cmap,
                                                   m_Nc, m_Mi, m_opaque_ring_vars);
 
-            for (auto &e : cp.coeff_eqs)
-                tracked_add(e);
-            tracked_add(cp.coeff_neq_disj);
-            if (!g_cli.enable_minimal_fixed_watch)
-            {
-                for (auto &ci : cp.coeff_ints)
-                    tracked_add(ci);
-            }
+            register_eqp_coefficients(cp);
 
             m_eqp.push_back(std::move(cp));
         }
@@ -2915,14 +2932,7 @@ public:
                                                   m_env, m_indet_ring_names, m_RE, m_cmap,
                                                   m_Nc, m_Mi, m_opaque_ring_vars);
 
-            for (auto &e : cp.coeff_eqs)
-                tracked_add(e);
-            tracked_add(cp.coeff_neq_disj);
-            if (!g_cli.enable_minimal_fixed_watch)
-            {
-                for (auto &ci : cp.coeff_ints)
-                    tracked_add(ci);
-            }
+            register_eqp_coefficients(cp);
 
             m_eqp.push_back(std::move(cp));
 
@@ -3183,6 +3193,24 @@ public:
                              std::to_string(unchecked) +
                              " relational eqP atom(s) reason=opaque-poly-symbol");
             }
+            // Without the coefficient propagation nothing checks an ordinary
+            // eqP during the search: Z3 may give it a truth value that the
+            // values of its coefficients do not satisfy.
+            if (g_cli.no_int_propagation)
+            {
+                std::size_t unchecked_eqp = 0;
+                for (const auto &cp : m_eqp)
+                    if (!cp.relational && !cp.always_equal &&
+                        lbool_of(cp.atom) != Z3_L_UNDEF)
+                        ++unchecked_eqp;
+                if (unchecked_eqp != 0)
+                {
+                    m_semantic_validation_incomplete = true;
+                    m_final_round_unverified.push_back(
+                        std::to_string(unchecked_eqp) +
+                        " eqP atom(s) not checked (--no-int-propagation)");
+                }
+            }
         }
         if (eq_trace_enabled())
         {
@@ -3442,10 +3470,11 @@ public:
     // For such a sat answer: whether the model Z3 returned satisfies the
     // assertions once every eqP and eqmod atom takes its actual meaning.
     eqmod::ModelCheckResult check_model_after_search(
-        const model &candidate, const expr_vector &assertions)
+        const model &candidate, const expr_vector &assertions,
+        bool evaluate_assertions)
     {
         return check_model(candidate, assertions, m_env, m_indet_ring_names,
-                           m_RE, m_cmap, m_Nc);
+                           m_RE, m_cmap, m_Nc, evaluate_assertions);
     }
 };
 
@@ -3818,9 +3847,25 @@ int main(int argc, char **argv)
             cli::report::finish_timed_row(
                 terminal_out, "OK", summary.rewrite_time);
 
+            // --no-int-constraints: the main solver gets the assertions
+            // without their Int constraints. Everything else here still works
+            // on the assertions themselves, the check of a sat answer included.
+            util::intabs::Abstraction abstraction;
+            if (g_cli.no_int_constraints)
+            {
+                abstraction = util::intabs::hide_int_constraints(c, asserts);
+                cli::report::print_value_row(
+                    terminal_out, "Int constraints not given to Z3:",
+                    std::to_string(abstraction.hidden) + " in " +
+                        std::to_string(abstraction.changed) + " of " +
+                        std::to_string(asserts.size()) + " assertions");
+            }
+            const std::vector<expr> &solver_asserts =
+                g_cli.no_int_constraints ? abstraction.assertions : asserts;
+
             solver s(c);
 
-            for (size_t i = 0; i < asserts.size(); ++i)
+            for (size_t i = 0; i < solver_asserts.size(); ++i)
             {
                 std::string nm = "A#" + std::to_string(i);
                 expr tag = c.bool_const(nm.c_str());
@@ -3828,7 +3873,7 @@ int main(int argc, char **argv)
                 Z3_solver_assert_and_track(
                     (Z3_context)c,
                     (Z3_solver)s,
-                    (Z3_ast)asserts[i],
+                    (Z3_ast)solver_asserts[i],
                     (Z3_ast)tag);
             }
 
@@ -4101,6 +4146,9 @@ int main(int argc, char **argv)
             // Z3's arithmetic, which slows the first check and makes its
             // outcome depend on the order of the bindings.
             check_result r;
+            // --no-int-propagation: native coefficient bindings false in the
+            // model of a sat answer (they are not asserted then).
+            std::size_t false_native_bindings = 0;
             if (native_bindings.empty())
                 r = s.check();
             else
@@ -4117,7 +4165,7 @@ int main(int argc, char **argv)
                 LOG_INFO(g_log, "rewrite",
                          "native coefficient bindings=" + std::to_string(native_bindings.size()) +
                              " check without bindings: " + result_name(r));
-                if (r != unsat)
+                if (r != unsat && !g_cli.no_int_propagation)
                 {
                     for (const expr &binding : native_bindings)
                         s.add(implies(native_binding_guard, binding));
@@ -4127,6 +4175,21 @@ int main(int argc, char **argv)
                     LOG_INFO(g_log, "rewrite",
                              std::string("check with native coefficient bindings: ") +
                                  result_name(r));
+                }
+                else if (r == sat && g_cli.no_int_propagation)
+                {
+                    // --no-int-propagation: the bindings are Int equalities
+                    // derived from eqP rules, so they are not handed to Z3;
+                    // a model that falsifies one is no model of the input.
+                    const model m = s.get_model();
+                    for (const expr &binding : native_bindings)
+                        if (!m.eval(binding, true).is_true())
+                            ++false_native_bindings;
+                    LOG_INFO(g_log, "rewrite",
+                             "--no-int-propagation: native coefficient bindings not asserted; " +
+                                 std::to_string(false_native_bindings) + " of " +
+                                 std::to_string(native_bindings.size()) +
+                                 " false in the model");
                 }
             }
             auto solve_t1 = clk::now();
@@ -4143,13 +4206,29 @@ int main(int argc, char **argv)
             // propagator could not check still comes back as sat, and atoms
             // the propagator never saw are not checked at all. Such a sat
             // stands only if the model itself satisfies the atoms' meaning.
+            // Int constraints Z3 did not get are unchecked as well; the model
+            // then has to satisfy the assertions themselves, not only Z3's.
             std::string unverified;
+            expr_vector to_check(c);
             if (r == sat)
+            {
+                std::string withheld;
+                if (abstraction.hidden == 0)
+                    to_check = s.assertions();
+                else
+                {
+                    for (const expr &assertion : asserts)
+                        to_check.push_back(assertion);
+                    withheld = std::to_string(abstraction.hidden) +
+                               " Int constraint(s) not given to Z3"
+                               " (--no-int-constraints)";
+                }
                 for (const std::string &part :
                      {up.unverified_sat_reason(),
-                      up.unregistered_atom_reason(s.assertions())})
+                      up.unregistered_atom_reason(to_check), withheld})
                     if (!part.empty())
                         unverified += (unverified.empty() ? "" : "; ") + part;
+            }
             bool model_rejected = false;
             if (!unverified.empty())
             {
@@ -4160,8 +4239,8 @@ int main(int argc, char **argv)
                 eqmod::ModelCheckResult model_check;
                 try
                 {
-                    model_check = up.check_model_after_search(s.get_model(),
-                                                              s.assertions());
+                    model_check = up.check_model_after_search(
+                        s.get_model(), to_check, abstraction.hidden != 0);
                 }
                 catch (const std::exception &error)
                 {
@@ -4198,6 +4277,18 @@ int main(int argc, char **argv)
             {
                 summary.unknown_reason = s.reason_unknown();
                 std::cout << "Reason unknown: " << summary.unknown_reason << "\n";
+            }
+            if (r == sat && false_native_bindings != 0 && summary.result == sat)
+            {
+                const std::string detail =
+                    std::to_string(false_native_bindings) + " of " +
+                    std::to_string(native_bindings.size()) +
+                    " native coefficient binding(s) false in the model"
+                    " (--no-int-propagation)";
+                model_rejected = true;
+                summary.result = unknown;
+                summary.unknown_reason = "unverified sat: " + detail;
+                std::cout << "Unverified sat: " << detail << "\n";
             }
             // The model check lowers terms too; an error of its own was
             // turned into a failed check above.

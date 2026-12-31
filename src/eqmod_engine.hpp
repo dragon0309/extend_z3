@@ -319,7 +319,10 @@ protected:
         const std::vector<std::string> &indet_ring_names,
         const util::singular::lowering::RingEnv &ring_environment,
         const util::singular::lowering::CoeffVarMap &coefficients,
-        int coefficient_count);
+        int coefficient_count,
+        // Whether Z3 was not given all of `assertions`, so that the model
+        // need not satisfy them even where every atom has its actual truth.
+        bool evaluate_assertions);
     bool conflict_on_propagated_eqmod_truth();
     bool conflict_on_propagated_p1_truth();
     bool conflict_on_propagated_p2_truth();

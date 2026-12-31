@@ -73,6 +73,21 @@ struct Options
     bool enable_auto_zero_lemmas_bv1_callback = false;
     bool enable_auto_zero_lemmas = false;
     bool enable_final_fixed_value_check = true;
+    // Hand nothing the Poly side derives to Z3's integer arithmetic: an eqP
+    // that becomes true or false propagates no coefficient (dis)equality (they
+    // are not even registered), range-lift facts are given as eqP only, the
+    // final fixed-value check is off (its conflicts block the current values
+    // of Int terms), and the native coefficient bindings of the rewriting are
+    // not asserted but evaluated in the model. The input's own Int constraints
+    // still go to Z3. A sat answer then stands only if the model check after
+    // the search verifies it.
+    bool no_int_propagation = false;
+    // Keep the input's own Int constraints from the main solver too; implies
+    // no_int_propagation. Outside the eqP and eqmodP atoms, each term with an
+    // Int argument becomes a fresh constant there (util/int_abstraction.hpp).
+    // The prepasses still read the constraints, and a sat answer stands only
+    // if the model check finds that every assertion holds in the model.
+    bool no_int_constraints = false;
     bool enable_eqmod_true_lemmas = false;
     bool enable_eqmod_true_lemma_lift_antecedents = false;
     bool enable_gb_preprocess = false;
