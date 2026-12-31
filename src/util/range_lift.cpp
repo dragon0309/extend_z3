@@ -616,6 +616,55 @@ bool is_eqp(const z3::expr &e)
     return is_uninterpreted_app(e, "eqP", 2);
 }
 
+// The Int value of a Poly term without indeterminates, as an Int term:
+// (PConst t) is t, and PNeg, PAdd, PSub and PMul of such terms are the
+// integer operations. Nothing for any other term, one with a PVar included,
+// or when the term, written as a tree, has more nodes than `budget`.
+std::optional<z3::expr> constant_poly_value(const z3::expr &e, unsigned &budget)
+{
+    if (budget == 0)
+        return std::nullopt;
+    --budget;
+    if (is_uninterpreted_const(e) || !e.is_app())
+        return std::nullopt;
+    const std::string name = decl_name(e);
+    if (name == "PConst" && e.num_args() == 1)
+        return e.arg(0).get_sort().is_int() ? std::optional<z3::expr>(e.arg(0))
+                                            : std::nullopt;
+    if (name == "PNeg" && e.num_args() == 1)
+    {
+        const std::optional<z3::expr> a = constant_poly_value(e.arg(0), budget);
+        return a ? std::optional<z3::expr>(-*a) : std::nullopt;
+    }
+    if (e.num_args() != 2 || (name != "PAdd" && name != "PSub" && name != "PMul"))
+        return std::nullopt;
+    const std::optional<z3::expr> a = constant_poly_value(e.arg(0), budget);
+    if (!a)
+        return std::nullopt;
+    const std::optional<z3::expr> b = constant_poly_value(e.arg(1), budget);
+    if (!b)
+        return std::nullopt;
+    return name == "PAdd" ? *a + *b : name == "PSub" ? *a - *b : *a * *b;
+}
+
+// The two sides of an equation between integers: (= a b) over Int, or
+// (eqP A B) when neither side has an indeterminate.
+std::optional<std::pair<z3::expr, z3::expr>> int_equation(const z3::expr &e)
+{
+    if (!e.is_app() || e.num_args() != 2)
+        return std::nullopt;
+    if (e.decl().decl_kind() == Z3_OP_EQ && e.arg(0).get_sort().is_int())
+        return std::make_pair(e.arg(0), e.arg(1));
+    if (!is_eqp(e))
+        return std::nullopt;
+    unsigned budget = 1000;
+    const std::optional<z3::expr> a = constant_poly_value(e.arg(0), budget);
+    const std::optional<z3::expr> b = constant_poly_value(e.arg(1), budget);
+    if (!a || !b)
+        return std::nullopt;
+    return std::make_pair(*a, *b);
+}
+
 // k for (eqmodPk A B M1 ... Mk), else 0.
 unsigned eqmod_arity(const z3::expr &e)
 {
@@ -2161,18 +2210,19 @@ struct Prepass::Impl
         }
         if (kind == Z3_OP_OR && g.num_args() >= 1)
         {
-            // R5: (or (= v t1) ... (= v tk)) with a common Int constant v
+            // R5: (or (= v t1) ... (= v tk)) with a common Int constant v; a
+            // disjunct may also be written (eqP (PConst v) ti)
+            std::vector<std::pair<z3::expr, z3::expr>> equations;
             std::vector<Z3_ast> cands;
             for (unsigned i = 0; i < g.num_args(); ++i)
             {
-                const z3::expr d = g.arg(i);
-                if (!d.is_app() || d.decl().decl_kind() != Z3_OP_EQ || d.num_args() != 2 ||
-                    !d.arg(0).get_sort().is_int())
+                const std::optional<std::pair<z3::expr, z3::expr>> d = int_equation(g.arg(i));
+                if (!d)
                     return;
                 std::vector<Z3_ast> here;
-                for (unsigned s = 0; s < 2; ++s)
-                    if (is_uninterpreted_const(d.arg(s)))
-                        here.push_back(d.arg(s));
+                for (const z3::expr &side : {d->first, d->second})
+                    if (is_uninterpreted_const(side))
+                        here.push_back(side);
                 if (i == 0)
                     cands = here;
                 else
@@ -2182,22 +2232,24 @@ struct Prepass::Impl
                                 cands.end());
                 if (cands.empty())
                     return;
+                equations.push_back(*d);
             }
             for (Z3_ast vast : cands)
             {
                 std::vector<z3::expr> terms;
                 std::optional<z3::expr> var;
                 bool ok = true;
-                for (unsigned i = 0; i < g.num_args() && ok; ++i)
+                for (const auto &[a, b] : equations)
                 {
-                    const z3::expr d = g.arg(i);
-                    const bool left = static_cast<Z3_ast>(d.arg(0)) == vast;
-                    const z3::expr other = left ? d.arg(1) : d.arg(0);
-                    var = left ? d.arg(0) : d.arg(1);
+                    const bool left = static_cast<Z3_ast>(a) == vast;
+                    const z3::expr other = left ? b : a;
+                    var = left ? a : b;
                     if (static_cast<Z3_ast>(other) == vast)
+                    {
                         ok = false;
-                    else
-                        terms.push_back(other);
+                        break;
+                    }
+                    terms.push_back(other);
                 }
                 if (!ok || !var)
                     continue;
